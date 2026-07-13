@@ -880,6 +880,131 @@ body {
   font-style: italic;
 }
 
+/* ---------- progress charts ---------- */
+
+.progress-card { grid-column: span 12; }
+
+.charts-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+}
+
+.chartlet {
+  flex: 1;
+  min-width: 240px;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chartlet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.chartlet-delta {
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.spark .dot {
+  fill: var(--trace);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+/* ---------- session summary overlay ---------- */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.65);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+
+.summary-card {
+  max-width: 560px;
+  width: 100%;
+  gap: 16px;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.6);
+}
+
+.sum-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.sum-stat {
+  flex: 1;
+  min-width: 88px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+}
+
+.sum-value {
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.rep-sentence.good { color: #9fdd9f; }
+
+/* ---------- Gemini AI ---------- */
+
+.gemini-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.gemini-setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.gemini-key {
+  flex: 1;
+  min-width: 260px;
+}
+
+.btn.ghost.ai {
+  border-color: rgba(57, 135, 229, 0.5);
+  color: #9cc4f2;
+}
+
+.linkish {
+  background: none;
+  border: none;
+  color: var(--ink-muted);
+  font-size: 13px;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+.linkish:hover { color: var(--ink-2); }
+
+.notes.slim { min-height: 56px; }
+
 /* ---------- therapist detail drawer ---------- */
 
 .detail-card {

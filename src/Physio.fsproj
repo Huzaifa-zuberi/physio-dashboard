@@ -12,6 +12,7 @@
     <Compile Include="Simulator.fs" />
     <Compile Include="Camera.fs" />
     <Compile Include="Report.fs" />
+    <Compile Include="Ai.fs" />
     <Compile Include="App.fs" />
     <Compile Include="Main.fs" />
   </ItemGroup>

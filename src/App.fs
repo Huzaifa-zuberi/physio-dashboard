@@ -3,10 +3,12 @@ namespace Physio
 /// The therapist's traffic-light dashboard: Elmish State, Msg, init, update, view.
 /// Plain language for non-technical users; technical numbers live in a
 /// collapsible "More detail" drawer. Sessions and SOAP notes are stored on the
-/// therapist's computer (localStorage) — nothing leaves the machine.
+/// therapist's computer (localStorage) — nothing leaves the machine except
+/// optional AI drafting via the therapist's own Gemini API key.
 module App =
     open Elmish
     open Fable.Core
+    open Fable.Core.JsInterop
     open Feliz
     open PoseMath
     open FormEngine
@@ -36,6 +38,7 @@ module App =
           partials: int
           violations: int
           rom: string
+          deepest: float
           pain: int
           duration: string
           note: string }
@@ -60,10 +63,21 @@ module App =
           LastAttemptPartial: bool
           PatientName: string
           SoapS: string
+          SoapOExtra: string // therapist's own objective findings
           SoapA: string
           SoapP: string
           PainLevel: int
           PastSessions: SavedSession list
+          ShowSummary: bool
+          VoiceOn: bool
+          Calibrating: bool
+          CalMsLeft: float
+          CalMin: float
+          CustomTarget: float option // per-patient calibrated target depth
+          GeminiKey: string
+          KeyDraft: string
+          GeminiBusy: bool
+          GeminiError: string option
           CameraStarting: bool
           CameraStop: (unit -> unit) option
           CameraError: string option
@@ -83,15 +97,26 @@ module App =
         | Reset
         | SetPatientName of string
         | SetSoapS of string
+        | SetSoapOExtra of string
         | SetSoapA of string
         | SetSoapP of string
         | SetPain of int
         | SaveSession
+        | CloseSummary
         | CopySoap
         | DownloadSoap
         | ExportCsv
         | SetRemoteStatus of string
         | CopyPatientLink
+        | ToggleVoice
+        | CalibrateStart
+        | ClearTarget
+        | SetKeyDraft of string
+        | SaveGeminiKey
+        | ClearGeminiKey
+        | DraftWithAi
+        | AiDrafted of string * string
+        | AiFailed of string
 
     /// Interval between clock ticks, in ms (~15 fps).
     let private tickMs = 66.0
@@ -104,10 +129,11 @@ module App =
     let private nowMs () : float = jsNative
 
     // ------------------------------------------------------------------
-    // Stored sessions (localStorage, this computer only)
+    // Stored data (localStorage, this computer only)
     // ------------------------------------------------------------------
 
     let private storageKey = "kinetrack-sessions"
+    let private geminiKeyStorage = "kinetrack-gemini-key"
 
     let private loadSessions () : SavedSession list =
         let raw = Report.storageGet storageKey
@@ -122,6 +148,10 @@ module App =
 
     let private saveSessions (sessions: SavedSession list) =
         Report.storageSet storageKey (Report.toJson (List.toArray sessions))
+
+    let private loadGeminiKey () =
+        let k = Report.storageGet geminiKeyStorage
+        if isNull k then "" else k
 
     // ------------------------------------------------------------------
     // Init
@@ -142,7 +172,11 @@ module App =
             MaxAngle = 0.0
             History = []
             RepTimestamps = []
-            LastAttemptPartial = false }
+            LastAttemptPartial = false
+            ShowSummary = false
+            Calibrating = false
+            CalMsLeft = 0.0
+            CalMin = 180.0 }
 
     let init () =
         let model =
@@ -165,10 +199,21 @@ module App =
               LastAttemptPartial = false
               PatientName = ""
               SoapS = ""
+              SoapOExtra = ""
               SoapA = ""
               SoapP = ""
               PainLevel = 0
               PastSessions = loadSessions ()
+              ShowSummary = false
+              VoiceOn = true
+              Calibrating = false
+              CalMsLeft = 0.0
+              CalMin = 180.0
+              CustomTarget = None
+              GeminiKey = loadGeminiKey ()
+              KeyDraft = ""
+              GeminiBusy = false
+              GeminiError = None
               CameraStarting = false
               CameraStop = None
               CameraError = None
@@ -200,6 +245,14 @@ module App =
         | Green -> "green"
         | Yellow -> "yellow"
         | Red -> "red"
+
+    /// Exercise thresholds with the per-patient calibrated target applied.
+    let activeThresholds (m: Model) =
+        let t = m.Exercise.Thresholds
+
+        match m.CustomTarget with
+        | Some a -> { t with InflectionAngle = a }
+        | None -> t
 
     let deriveStatus (m: Model) : StatusInfo =
         let violations = m.Engine.Violations.Length
@@ -233,8 +286,10 @@ module App =
             { Status = Yellow
               Headline = "Not going deep enough"
               Advice =
-                Some
-                    "The patient is not bending far enough to count the repetition. Ask if anything hurts, or make today's target easier." }
+                Some(
+                    sprintf
+                        "The patient is not bending far enough to count the repetition. Ask if anything hurts, or make today's target easier."
+                ) }
         else
             { Status = Green
               Headline =
@@ -285,8 +340,13 @@ module App =
             | Some s -> sprintf "about %.0f seconds per repetition" s
             | None -> "not enough repetitions to measure"
 
+        let target =
+            match m.CustomTarget with
+            | Some a -> sprintf " Calibrated per-patient target depth: %.0f°." a
+            | None -> ""
+
         sprintf
-            "%s: %d of %d repetitions completed, %d attempt(s) too shallow to count. Joint range of motion %s. Pace %s. Forward-lean posture alerts: %d. Active session time %s. Measured by camera-based movement tracking."
+            "%s: %d of %d repetitions completed, %d attempt(s) too shallow to count. Joint range of motion %s. Pace %s. Forward-lean posture alerts: %d. Active session time %s.%s Measured by camera-based movement tracking."
             m.Exercise.Name
             m.Engine.RepCount
             m.Exercise.TargetReps
@@ -295,6 +355,7 @@ module App =
             pace
             m.Engine.Violations.Length
             (fmtMs m.SessionMs)
+            target
 
     let private assessSuggestion (info: StatusInfo) =
         match info.Status with
@@ -322,6 +383,10 @@ module App =
               ""
               "O — Objective (measured by camera)"
               buildObjective m
+              (if m.SoapOExtra.Trim() = "" then
+                   ""
+               else
+                   "Therapist's findings: " + m.SoapOExtra.Trim())
               ""
               "A — Assessment"
               orNone m.SoapA
@@ -329,12 +394,46 @@ module App =
               "P — Plan"
               orNone m.SoapP ]
 
+    /// Prompt for the Gemini draft: session data plus recent history.
+    let private aiPayload (m: Model) =
+        let name = m.PatientName.Trim()
+
+        let history =
+            m.PastSessions
+            |> List.filter (fun s -> name <> "" && s.patient.ToLower() = name.ToLower())
+            |> List.truncate 4
+            |> List.map (fun s ->
+                sprintf
+                    "- %s: %s, %d reps (%d too shallow), %d posture alerts, pain %d/10"
+                    s.date
+                    s.exercise
+                    s.reps
+                    s.partials
+                    s.violations
+                    s.pain)
+
+        String.concat
+            "\n"
+            [ "You are assisting a licensed physiotherapist with a SOAP note. From the measured data below, draft a concise professional Assessment (2-3 sentences) and Plan (2-3 sentences with concrete next-session parameters). Use cautious clinical language, do not invent findings beyond the data, and do not diagnose. Return JSON with keys \"assessment\" and \"plan\"."
+              ""
+              sprintf "Patient: %s" (if name = "" then "unnamed" else name)
+              sprintf "Subjective: pain %d/10. %s" m.PainLevel (m.SoapS.Trim())
+              sprintf "Objective (camera-measured): %s" (buildObjective m)
+              (if m.SoapOExtra.Trim() = "" then
+                   ""
+               else
+                   "Therapist's own findings: " + m.SoapOExtra.Trim())
+              (if history.IsEmpty then
+                   ""
+               else
+                   "Previous sessions:\n" + String.concat "\n" history) ]
+
     let private csvEscape (s: string) =
         "\"" + s.Replace("\"", "\"\"") + "\""
 
     let private exportCsv (m: Model) =
         let info = deriveStatus m
-        let t = m.Exercise.Thresholds
+        let t = activeThresholds m
 
         let header =
             [ "Metric,Value"
@@ -382,7 +481,7 @@ module App =
     let private skeletonTone (m: Model) (spine: float) =
         if isCameraSource m.Source then
             Camera.setSkeletonTone (
-                if spine > m.Exercise.Thresholds.MaxSpineDeviation then "bad" else "ok"
+                if spine > (activeThresholds m).MaxSpineDeviation then "bad" else "ok"
             )
 
     /// Push one pose sample through the kinematic pipeline and the rep engine.
@@ -398,7 +497,20 @@ module App =
               SpineDeviation = spine
               TimeMs = model.SessionMs }
 
-        let engine, events = processFrame model.Exercise.Thresholds model.Engine frame
+        let engine, events = processFrame (activeThresholds model) model.Engine frame
+
+        // Spoken coaching, so the therapist can watch the patient, not the screen.
+        if model.VoiceOn && not model.Calibrating then
+            for ev in events do
+                match ev with
+                | RepCompleted ->
+                    if engine.RepCount = model.Exercise.TargetReps then
+                        Report.speak (sprintf "%d. Goal reached — great work!" engine.RepCount)
+                    else
+                        Report.speak (string engine.RepCount)
+                | PartialRepDetected -> Report.speak "Go a little deeper."
+                | ViolationRegistered _ -> Report.speak "Watch the back. Chest up."
+
         let moved = abs (angle - model.PrevAngle) > 0.4
 
         let m =
@@ -437,12 +549,35 @@ module App =
                         SessionMs = model.SessionMs + dt
                         LastTickWallMs = now }
 
-                match m.Source with
-                | Simulated mode ->
-                    let m = { m with SimTime = m.SimTime + dt / 1000.0 }
-                    applySample (Simulator.sample mode m.SimTime) m, Cmd.none
-                | LiveCamera
-                | RemoteCamera -> m, Cmd.none
+                let m =
+                    match m.Source with
+                    | Simulated mode ->
+                        let m = { m with SimTime = m.SimTime + dt / 1000.0 }
+                        applySample (Simulator.sample mode m.SimTime) m
+                    | LiveCamera
+                    | RemoteCamera -> m
+
+                if m.Calibrating then
+                    let m =
+                        { m with
+                            CalMsLeft = m.CalMsLeft - dt
+                            CalMin = min m.CalMin m.CurrentAngle }
+
+                    if m.CalMsLeft <= 0.0 then
+                        let target = max 60.0 (min 140.0 (m.CalMin + 8.0))
+
+                        if m.VoiceOn then
+                            Report.speak (sprintf "Target set to %.0f degrees." target)
+
+                        freshMetrics
+                            { m with
+                                CustomTarget = Some target
+                                Running = false },
+                        Cmd.none
+                    else
+                        m, Cmd.none
+                else
+                    m, Cmd.none
 
         | CameraSample lms ->
             if not (isCameraSource model.Source) then
@@ -499,7 +634,8 @@ module App =
                 freshMetrics
                     { model with
                         Exercise = ex
-                        Running = false },
+                        Running = false
+                        CustomTarget = None },
                 Cmd.none
             | None -> model, Cmd.none
 
@@ -553,6 +689,7 @@ module App =
                 { model with
                     Running = false
                     SoapS = ""
+                    SoapOExtra = ""
                     SoapA = ""
                     SoapP = ""
                     PainLevel = 0 },
@@ -561,6 +698,7 @@ module App =
         | SetPatientName name -> { model with PatientName = name }, Cmd.none
 
         | SetSoapS text -> { model with SoapS = text }, Cmd.none
+        | SetSoapOExtra text -> { model with SoapOExtra = text }, Cmd.none
         | SetSoapA text -> { model with SoapA = text }, Cmd.none
         | SetSoapP text -> { model with SoapP = text }, Cmd.none
 
@@ -575,6 +713,7 @@ module App =
                   partials = model.Engine.PartialReps
                   violations = model.Engine.Violations.Length
                   rom = romText model
+                  deepest = (if model.MaxAngle < model.MinAngle then nan else model.MinAngle)
                   pain = model.PainLevel
                   duration = fmtMs model.SessionMs
                   note = soapText model }
@@ -584,8 +723,11 @@ module App =
 
             { model with
                 PastSessions = sessions
-                Running = false },
+                Running = false
+                ShowSummary = true },
             Cmd.none
+
+        | CloseSummary -> { model with ShowSummary = false }, Cmd.none
 
         | CopySoap -> model, Cmd.ofEffect (fun _ -> Report.clipboardWrite (soapText model))
 
@@ -604,6 +746,66 @@ module App =
         | CopyPatientLink ->
             model,
             Cmd.ofEffect (fun _ -> Report.clipboardWrite (Camera.patientLink model.RoomId))
+
+        | ToggleVoice -> { model with VoiceOn = not model.VoiceOn }, Cmd.none
+
+        | CalibrateStart ->
+            if model.VoiceOn then
+                Report.speak "Calibration. Ask the patient to bend as deep as comfortable, three times."
+
+            { freshMetrics model with
+                Calibrating = true
+                CalMsLeft = 12000.0
+                CalMin = 180.0
+                Running = true
+                LastTickWallMs = nowMs () },
+            Cmd.none
+
+        | ClearTarget -> { model with CustomTarget = None }, Cmd.none
+
+        | SetKeyDraft text -> { model with KeyDraft = text }, Cmd.none
+
+        | SaveGeminiKey ->
+            let key = model.KeyDraft.Trim()
+            Report.storageSet geminiKeyStorage key
+
+            { model with
+                GeminiKey = key
+                KeyDraft = ""
+                GeminiError = None },
+            Cmd.none
+
+        | ClearGeminiKey ->
+            Report.storageSet geminiKeyStorage ""
+
+            { model with
+                GeminiKey = ""
+                KeyDraft = "" },
+            Cmd.none
+
+        | DraftWithAi ->
+            { model with
+                GeminiBusy = true
+                GeminiError = None },
+            Cmd.ofEffect (fun dispatch ->
+                Ai.draftSoap
+                    (model.GeminiKey.Trim())
+                    (aiPayload model)
+                    (System.Action<string, string>(fun a p -> dispatch (AiDrafted(a, p))))
+                    (System.Action<string>(fun e -> dispatch (AiFailed e))))
+
+        | AiDrafted (assessment, plan) ->
+            { model with
+                SoapA = assessment
+                SoapP = plan
+                GeminiBusy = false },
+            Cmd.none
+
+        | AiFailed err ->
+            { model with
+                GeminiBusy = false
+                GeminiError = Some err },
+            Cmd.none
 
     // ------------------------------------------------------------------
     // View helpers
@@ -631,6 +833,13 @@ module App =
             prop.children (Html.div [ prop.className "card-title"; prop.text title ] :: children)
         ]
 
+    let private knownPatients (m: Model) =
+        m.PastSessions
+        |> List.map (fun s -> s.patient)
+        |> List.filter (fun p -> p <> "")
+        |> List.distinct
+        |> List.truncate 25
+
     // ------------------------------------------------------------------
     // View
     // ------------------------------------------------------------------
@@ -647,8 +856,16 @@ module App =
                             prop.className "select"
                             prop.type'.text
                             prop.placeholder "Patient name"
+                            prop.custom ("list", "patient-list")
                             prop.value m.PatientName
                             prop.onChange (fun (text: string) -> dispatch (SetPatientName text))
+                        ]
+                        Html.datalist [
+                            prop.id "patient-list"
+                            prop.children (
+                                knownPatients m
+                                |> List.map (fun name -> Html.option [ prop.key name; prop.value name ])
+                            )
                         ]
                     ]
                 ]
@@ -697,6 +914,17 @@ module App =
                                     prop.className (if m.Running then "btn big pause" else "btn big go")
                                     prop.text (if m.Running then "⏸ Pause" else "▶ Start")
                                     prop.onClick (fun _ -> dispatch (if m.Running then Pause else Start))
+                                ]
+                                Html.button [
+                                    prop.className "btn ghost"
+                                    prop.text "🎯 Set target"
+                                    prop.disabled m.Calibrating
+                                    prop.onClick (fun _ -> dispatch CalibrateStart)
+                                ]
+                                Html.button [
+                                    prop.className "btn ghost"
+                                    prop.text (if m.VoiceOn then "🔊 Voice on" else "🔇 Voice off")
+                                    prop.onClick (fun _ -> dispatch ToggleVoice)
                                 ]
                                 Html.button [
                                     prop.className "btn ghost"
@@ -756,7 +984,7 @@ module App =
                  ])
         ]
 
-    let private repsCard (m: Model) =
+    let private repsCard (m: Model) (dispatch: Msg -> unit) =
         let target = m.Exercise.TargetReps
         let reps = m.Engine.RepCount
         let progress = min 100.0 (float reps / float target * 100.0)
@@ -789,6 +1017,20 @@ module App =
                         sprintf "%d more to reach today's goal." remaining
                 )
             ]
+            (match m.CustomTarget with
+             | Some t ->
+                 Html.div [
+                     prop.className "rep-sentence"
+                     prop.children [
+                         Html.span [ prop.text (sprintf "🎯 Personal target: bend past %.0f° (calibrated) " t) ]
+                         Html.button [
+                             prop.className "linkish"
+                             prop.text "clear"
+                             prop.onClick (fun _ -> dispatch ClearTarget)
+                         ]
+                     ]
+                 ]
+             | None -> Html.none)
             (if m.Engine.PartialReps > 0 then
                  Html.div [
                      prop.className "rep-sentence warn"
@@ -834,7 +1076,7 @@ module App =
         | _ -> "Waiting for the patient to open the link on their phone…"
 
     let private cameraCard (m: Model) (dispatch: Msg -> unit) =
-        let spineOver = m.CurrentSpine > m.Exercise.Thresholds.MaxSpineDeviation
+        let spineOver = m.CurrentSpine > (activeThresholds m).MaxSpineDeviation
 
         let showPosture =
             match m.Source with
@@ -968,20 +1210,6 @@ module App =
 
     // ---------------- SOAP note ----------------
 
-    let private soapBlock (label: string) (hint: string) (value: string) (onChange: string -> unit) =
-        Html.div [
-            prop.className "soap-block"
-            prop.children [
-                Html.span [ prop.className "soap-label"; prop.text label ]
-                Html.textarea [
-                    prop.className "notes"
-                    prop.placeholder hint
-                    prop.value value
-                    prop.onChange onChange
-                ]
-            ]
-        ]
-
     let private soapCard (m: Model) (info: StatusInfo) (dispatch: Msg -> unit) =
         let name = m.PatientName.Trim().ToLower()
 
@@ -1034,18 +1262,93 @@ module App =
                                 prop.text "O — What the camera measured (written for you)"
                             ]
                             Html.div [ prop.className "obj-box"; prop.text (buildObjective m) ]
+                            Html.textarea [
+                                prop.className "notes slim"
+                                prop.placeholder
+                                    "Add your own findings the camera can't see — swelling, tenderness, gait…"
+                                prop.value m.SoapOExtra
+                                prop.onChange (fun (t: string) -> dispatch (SetSoapOExtra t))
+                            ]
                         ]
                     ]
-                    soapBlock
-                        "A — Your assessment"
-                        (assessSuggestion info)
-                        m.SoapA
-                        (fun t -> dispatch (SetSoapA t))
-                    soapBlock
-                        "P — Plan for next time"
-                        "e.g. Increase to 12 repetitions; add a 2-second hold at the bottom."
-                        m.SoapP
-                        (fun t -> dispatch (SetSoapP t))
+                    Html.div [
+                        prop.className "soap-block"
+                        prop.children [
+                            Html.span [ prop.className "soap-label"; prop.text "A — Your assessment" ]
+                            Html.textarea [
+                                prop.className "notes"
+                                prop.placeholder (assessSuggestion info)
+                                prop.value m.SoapA
+                                prop.onChange (fun (t: string) -> dispatch (SetSoapA t))
+                            ]
+                        ]
+                    ]
+                    Html.div [
+                        prop.className "soap-block"
+                        prop.children [
+                            Html.span [ prop.className "soap-label"; prop.text "P — Plan for next time" ]
+                            Html.textarea [
+                                prop.className "notes"
+                                prop.placeholder "e.g. Increase to 12 repetitions; add a 2-second hold at the bottom."
+                                prop.value m.SoapP
+                                prop.onChange (fun (t: string) -> dispatch (SetSoapP t))
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+            Html.div [
+                prop.className "gemini-row"
+                prop.children [
+                    (if m.GeminiKey = "" then
+                         Html.div [
+                             prop.className "gemini-setup"
+                             prop.children [
+                                 Html.input [
+                                     prop.className "select gemini-key"
+                                     prop.type'.password
+                                     prop.placeholder "Paste your Google Gemini API key to enable AI drafts"
+                                     prop.value m.KeyDraft
+                                     prop.onChange (fun (t: string) -> dispatch (SetKeyDraft t))
+                                 ]
+                                 Html.button [
+                                     prop.className "btn ghost"
+                                     prop.text "Save key"
+                                     prop.disabled (m.KeyDraft.Trim() = "")
+                                     prop.onClick (fun _ -> dispatch SaveGeminiKey)
+                                 ]
+                             ]
+                         ]
+                     else
+                         Html.div [
+                             prop.className "gemini-setup"
+                             prop.children [
+                                 Html.button [
+                                     prop.className "btn ghost ai"
+                                     prop.disabled m.GeminiBusy
+                                     prop.text (
+                                         if m.GeminiBusy then
+                                             "✨ Drafting with Gemini…"
+                                         else
+                                             "✨ AI draft: assessment & plan"
+                                     )
+                                     prop.onClick (fun _ -> dispatch DraftWithAi)
+                                 ]
+                                 Html.button [
+                                     prop.className "linkish"
+                                     prop.text "change key"
+                                     prop.onClick (fun _ -> dispatch ClearGeminiKey)
+                                 ]
+                             ]
+                         ])
+                    (match m.GeminiError with
+                     | Some err -> Html.div [ prop.className "cam-error"; prop.text ("AI draft failed: " + err) ]
+                     | None -> Html.none)
+                    Html.div [
+                        prop.className "friendly-caption"
+                        prop.text
+                            "The AI draft is a starting point written from the measured data — always review and edit it before saving. The key is stored only in this browser."
+                    ]
                 ]
             ]
             Html.div [
@@ -1116,10 +1419,193 @@ module App =
                  ])
         ]
 
+    // ---------------- progress charts ----------------
+
+    let private chartlet (title: string) (values: float list) (fmt: float -> string) =
+        let n = List.length values
+
+        if n < 2 then
+            Html.none
+        else
+            let w = 260.0
+            let h = 64.0
+            let vmin = List.min values
+            let vmax = List.max values
+            let range = if vmax - vmin < 1e-9 then 1.0 else vmax - vmin
+
+            let pt i v =
+                (8.0 + float i / float (n - 1) * (w - 16.0),
+                 h - 8.0 - (v - vmin) / range * (h - 16.0))
+
+            let d =
+                values
+                |> List.mapi (fun i v ->
+                    let (x, y) = pt i v
+                    sprintf "%.1f,%.1f" x y)
+                |> String.concat " L "
+                |> fun body -> "M " + body
+
+            Html.div [
+                prop.className "chartlet"
+                prop.children [
+                    Html.div [
+                        prop.className "chartlet-head"
+                        prop.children [
+                            Html.span [ prop.className "soap-label"; prop.text title ]
+                            Html.span [
+                                prop.className "chartlet-delta"
+                                prop.text (fmt (List.head values) + " → " + fmt (List.last values))
+                            ]
+                        ]
+                    ]
+                    Svg.svg [
+                        svg.viewBox (0, 0, 260, 64)
+                        svg.className "spark"
+                        svg.children [
+                            yield Svg.path [ svg.d d; svg.className "trace" ]
+                            for i, v in List.indexed values do
+                                let (x, y) = pt i v
+                                yield Svg.circle [ svg.cx x; svg.cy y; svg.r 3.5; svg.className "dot" ]
+                        ]
+                    ]
+                ]
+            ]
+
+    let private progressCard (m: Model) =
+        let name = m.PatientName.Trim().ToLower()
+
+        if name = "" then
+            Html.none
+        else
+            let hist =
+                m.PastSessions
+                |> List.filter (fun s -> s.patient.ToLower() = name)
+                |> List.rev // chronological, oldest first
+
+            if List.length hist < 2 then
+                Html.none
+            else
+                let reps = hist |> List.map (fun s -> float s.reps)
+                let pain = hist |> List.map (fun s -> float s.pain)
+
+                let deep =
+                    hist
+                    |> List.choose (fun s ->
+                        if jsTypeof (box s.deepest) = "number"
+                           && not (System.Double.IsNaN s.deepest) then
+                            Some s.deepest
+                        else
+                            None)
+
+                card
+                    "progress-card"
+                    (sprintf "Progress — %s (%d saved sessions)" (m.PatientName.Trim()) (List.length hist))
+                    [ Html.div [
+                          prop.className "charts-row"
+                          prop.children [
+                              chartlet "Repetitions" reps (sprintf "%.0f")
+                              (if List.length deep >= 2 then
+                                   chartlet "Deepest bend (lower = deeper)" deep (sprintf "%.0f°")
+                               else
+                                   Html.none)
+                              chartlet "Pain (0–10)" pain (sprintf "%.0f")
+                          ]
+                      ]
+                      Html.div [
+                          prop.className "friendly-caption"
+                          prop.text "Each dot is one saved session, oldest to newest. Show this to the patient — progress is the best motivator."
+                      ] ]
+
+    // ---------------- session summary overlay ----------------
+
+    let private summaryOverlay (m: Model) (dispatch: Msg -> unit) =
+        if not m.ShowSummary then
+            Html.none
+        else
+            match m.PastSessions with
+            | [] -> Html.none
+            | current :: rest ->
+                let prev =
+                    rest
+                    |> List.tryFind (fun s -> s.patient = current.patient && s.exercise = current.exercise)
+
+                let stat (value: string) (label: string) =
+                    Html.div [
+                        prop.className "sum-stat"
+                        prop.children [
+                            Html.span [ prop.className "sum-value"; prop.text value ]
+                            Html.span [ prop.className "mini-label"; prop.text label ]
+                        ]
+                    ]
+
+                let deepestText =
+                    if jsTypeof (box current.deepest) = "number"
+                       && not (System.Double.IsNaN current.deepest) then
+                        sprintf "%.0f°" current.deepest
+                    else
+                        "—"
+
+                Html.div [
+                    prop.className "overlay"
+                    prop.children [
+                        Html.div [
+                            prop.className "card summary-card"
+                            prop.children [
+                                Html.div [ prop.className "card-title"; prop.text "Session saved ✓" ]
+                                Html.div [
+                                    prop.className "sum-grid"
+                                    prop.children [
+                                        stat (string current.reps) "repetitions"
+                                        stat deepestText "deepest bend"
+                                        stat (string current.violations) "posture alerts"
+                                        stat (sprintf "%d/10" current.pain) "pain"
+                                        stat current.duration "duration"
+                                    ]
+                                ]
+                                (match prev with
+                                 | Some p ->
+                                     let delta = current.reps - p.reps
+
+                                     Html.div [
+                                         prop.className (if delta >= 0 then "rep-sentence good" else "rep-sentence warn")
+                                         prop.text (
+                                             if delta > 0 then
+                                                 sprintf
+                                                     "▲ %d more rep%s than last time (%s: %d reps, pain %d/10). Show the patient!"
+                                                     delta
+                                                     (if delta = 1 then "" else "s")
+                                                     p.date
+                                                     p.reps
+                                                     p.pain
+                                             elif delta = 0 then
+                                                 sprintf "Same reps as last time (%s). Consistency counts." p.date
+                                             else
+                                                 sprintf
+                                                     "▼ %d fewer reps than last time (%s: %d reps). Worth asking why — fatigue, pain, or a harder target?"
+                                                     (-delta)
+                                                     p.date
+                                                     p.reps
+                                         )
+                                     ]
+                                 | None ->
+                                     Html.div [
+                                         prop.className "rep-sentence"
+                                         prop.text "First saved session for this patient and exercise — the baseline for progress tracking."
+                                     ])
+                                Html.button [
+                                    prop.className "btn big go slim"
+                                    prop.text "Done"
+                                    prop.onClick (fun _ -> dispatch CloseSummary)
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+
     // ---------------- therapist detail drawer ----------------
 
     let private detailCard (m: Model) =
-        let t = m.Exercise.Thresholds
+        let t = activeThresholds m
         let pct (v: float) = max 0.0 (min 100.0 (v / 180.0 * 100.0))
         let w = 560.0
         let h = 130.0
@@ -1271,17 +1757,30 @@ module App =
                         ]
                     ]
                 ]
+                (if model.Calibrating then
+                     Html.div [
+                         prop.className "toast"
+                         prop.text (
+                             sprintf
+                                 "🎯 Calibrating — ask the patient to bend as deep as comfortable, 3 times. %.0f s left…"
+                                 (ceil (model.CalMsLeft / 1000.0))
+                         )
+                     ]
+                 else
+                     Html.none)
                 Html.main [
                     prop.className "grid"
                     prop.children [
                         setupCard model dispatch
                         trafficLightCard info
-                        repsCard model
+                        repsCard model dispatch
                         (if isCameraSource model.Source then cameraCard model dispatch else Html.none)
+                        progressCard model
                         soapCard model info dispatch
                         detailCard model
                     ]
                 ]
+                summaryOverlay model dispatch
                 Html.footer [
                     prop.className "foot"
                     prop.text

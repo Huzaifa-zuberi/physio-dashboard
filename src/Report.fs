@@ -29,6 +29,10 @@ module Report =
     [<Emit("navigator.clipboard.writeText($0).catch(() => {})")>]
     let clipboardWrite (text: string) : unit = jsNative
 
+    /// Speaks a short phrase with the browser's built-in voice. Never throws.
+    [<Emit("(function(t){ try { var u = new SpeechSynthesisUtterance(t); u.rate = 1.05; window.speechSynthesis.speak(u); } catch (e) {} })($0)")>]
+    let speak (text: string) : unit = jsNative
+
     let saveText (filename: string) (mime: string) (content: string) =
         let url = objectUrl (makeBlob content mime)
         let a = document.createElement "a" :?> Browser.Types.HTMLAnchorElement
