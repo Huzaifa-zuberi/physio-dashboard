@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>Physio</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="PoseMath.fs" />
+    <Compile Include="FormEngine.fs" />
+    <Compile Include="Exercises.fs" />
+    <Compile Include="Simulator.fs" />
+    <Compile Include="Camera.fs" />
+    <Compile Include="Report.fs" />
+    <Compile Include="App.fs" />
+    <Compile Include="Main.fs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Fable.Core" Version="4.*" />
+    <PackageReference Include="Fable.Elmish" Version="4.*" />
+    <PackageReference Include="Fable.Elmish.React" Version="4.*" />
+    <PackageReference Include="Fable.Browser.Dom" Version="2.*" />
+    <PackageReference Include="Feliz" Version="2.*" />
+  </ItemGroup>
+
+</Project>

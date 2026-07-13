@@ -1,0 +1,39 @@
+namespace Physio
+
+/// Browser plumbing: file downloads, clipboard, JSON and localStorage.
+module Report =
+    open Fable.Core
+    open Browser.Dom
+
+    [<Emit("new Blob([$0], { type: $1 })")>]
+    let private makeBlob (content: string) (mime: string) : obj = jsNative
+
+    [<Emit("URL.createObjectURL($0)")>]
+    let private objectUrl (blob: obj) : string = jsNative
+
+    [<Emit("JSON.stringify($0, null, 2)")>]
+    let toPrettyJson (o: obj) : string = jsNative
+
+    [<Emit("JSON.stringify($0)")>]
+    let toJson (o: obj) : string = jsNative
+
+    [<Emit("JSON.parse($0)")>]
+    let parseJson (s: string) : obj = jsNative
+
+    [<Emit("localStorage.getItem($0)")>]
+    let storageGet (key: string) : string = jsNative
+
+    [<Emit("localStorage.setItem($0, $1)")>]
+    let storageSet (key: string) (value: string) : unit = jsNative
+
+    [<Emit("navigator.clipboard.writeText($0).catch(() => {})")>]
+    let clipboardWrite (text: string) : unit = jsNative
+
+    let saveText (filename: string) (mime: string) (content: string) =
+        let url = objectUrl (makeBlob content mime)
+        let a = document.createElement "a" :?> Browser.Types.HTMLAnchorElement
+        a.href <- url
+        a.setAttribute ("download", filename)
+        document.body.appendChild a |> ignore
+        a.click ()
+        document.body.removeChild a |> ignore

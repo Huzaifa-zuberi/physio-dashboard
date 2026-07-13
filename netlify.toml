@@ -1,0 +1,7 @@
+# Netlify configuration for KineTrack.
+# The F# -> JS compile step (Fable) runs on the developer's machine and its
+# output (src/*.fs.js + src/fable_modules/) is committed, so Netlify only
+# needs to run the Vite bundling step.
+[build]
+  command = "npm run build"
+  publish = "dist"

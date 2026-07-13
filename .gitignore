@@ -1,0 +1,11 @@
+# Dependencies and build output that Netlify recreates itself
+node_modules/
+dist/
+
+# .NET build artifacts (not needed to build the site — the compiled
+# src/*.fs.js and src/fable_modules/ ARE committed so Netlify can bundle
+# without the .NET/Fable toolchain)
+bin/
+obj/
+.fable/
+kinetrack-site.zip

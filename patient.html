@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Share your phone camera with your physiotherapist." />
+  <meta name="theme-color" content="#0d0d0d" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏃</text></svg>" />
+  <title>KineTrack · Share your camera</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="patient-app">
+    <div class="patient-head">
+      <span class="brand-mark">◉</span>
+      <div>
+        <div class="brand-name">KineTrack</div>
+        <div class="brand-sub">Share your camera with your physiotherapist</div>
+      </div>
+    </div>
+
+    <div id="status" class="patient-status">Checking your link…</div>
+
+    <div class="cam-area patient-cam">
+      <video id="preview" playsinline autoplay muted></video>
+    </div>
+
+    <button id="start" class="btn big go patient-btn" hidden>📷 Start sharing my camera</button>
+    <button id="flip" class="btn ghost patient-btn" hidden>🔄 Switch front / back camera</button>
+    <button id="stopBtn" class="btn ghost patient-btn" hidden>■ Stop sharing</button>
+
+    <p class="friendly-caption patient-tips">
+      Tips: prop your phone upright about 2–4 metres away, turn side-on, and make
+      sure your whole body is visible. Your physiotherapist will guide you from here.
+      Only your physiotherapist receives this video — nothing is recorded by this page.
+    </p>
+  </div>
+  <script type="module" src="./src/patient.js"></script>
+</body>
+</html>
