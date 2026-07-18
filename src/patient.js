@@ -1,9 +1,16 @@
 // Patient side of the remote camera link: opens the phone camera and streams
 // it to the physiotherapist's dashboard over WebRTC (PeerJS).
+// With ?mode=home it instead runs the WHOLE tracking pipeline on the phone —
+// self-guided home exercise with the same scoring engine as the clinic.
 import { Peer } from "peerjs";
+import { startPose } from "./pose.js";
+import { toSample } from "./Camera.fs.js";
+import { jointAngle, trunkDeviation } from "./PoseMath.fs.js";
+import { step, reset } from "./Home.fs.js";
 
 const params = new URLSearchParams(location.search);
 const room = (params.get("room") || "").trim();
+const homeMode = params.get("mode") === "home";
 
 const statusEl = document.getElementById("status");
 const video = document.getElementById("preview");
@@ -31,7 +38,99 @@ const cleanup = () => {
   video.srcObject = null;
 };
 
-if (!room) {
+// ---------------- home-exercise mode ----------------
+
+const speak = (t) => {
+  try {
+    const u = new SpeechSynthesisUtterance(t);
+    u.rate = 1.05;
+    window.speechSynthesis.speak(u);
+  } catch (_e) { /* no voice available */ }
+};
+
+function startHome() {
+  const ex = params.get("ex") || "Exercise";
+  const joint = params.get("joint") || "knee";
+  const i = parseFloat(params.get("i") || "90");
+  const c = parseFloat(params.get("c") || "170");
+  const s = parseFloat(params.get("s") || "20");
+  const h = parseFloat(params.get("h") || "0");
+  const targetReps = parseInt(params.get("reps") || "10", 10);
+
+  const stats = document.getElementById("homeStats");
+  const repsEl = document.getElementById("homeReps");
+  const targetEl = document.getElementById("homeTarget");
+  document.getElementById("preview").hidden = true;
+
+  startBtn.hidden = false;
+  startBtn.textContent = "▶ Start my exercise";
+  setStatus(`Home exercise: ${ex} — ${targetReps} repetitions. Prop the phone up, stand side-on, whole body visible.`, "");
+
+  let lastReps = 0;
+  let running = false;
+  let stopPose = null;
+  let lastResult = { reps: 0, partials: 0, alerts: 0 };
+
+  const finish = (headline) => {
+    running = false;
+    if (stopPose) stopPose();
+    stopBtn.hidden = true;
+    startBtn.hidden = false;
+    startBtn.textContent = "▶ Start again";
+    setStatus(
+      `${headline} ${lastResult.reps} repetitions, ${lastResult.partials} not deep or long enough, ${lastResult.alerts} posture alerts. Show this screen to your physiotherapist at the next visit.`,
+      "ok"
+    );
+  };
+
+  stopBtn.textContent = "■ Finish early";
+  stopBtn.addEventListener("click", () => finish("Session ended."));
+
+  startBtn.addEventListener("click", () => {
+    if (running) return;
+    running = true;
+    startBtn.hidden = true;
+    reset();
+    setStatus("Starting camera — tap “Allow” if asked…", "");
+    startPose(
+      "patient-cam",
+      (lms) => {
+        const sample = toSample(lms);
+        if (!sample || !running) return;
+        const angle =
+          joint === "hip"
+            ? jointAngle(sample.Shoulder, sample.Hip, sample.Knee)
+            : jointAngle(sample.Hip, sample.Knee, sample.Ankle);
+        const spine = trunkDeviation(sample.Shoulder, sample.Hip);
+        const r = step(i, c, s, h, angle, spine, performance.now());
+        lastResult = r;
+        repsEl.textContent = String(r.reps);
+        if (r.reps !== lastReps) {
+          lastReps = r.reps;
+          speak(r.reps >= targetReps ? `${r.reps}. All done — well done!` : String(r.reps));
+        }
+        if (r.reps >= targetReps) finish("✓ Finished!");
+      },
+      (stop) => {
+        stopPose = stop;
+        stopBtn.hidden = false;
+        stats.hidden = false;
+        targetEl.textContent = `of ${targetReps} — the skeleton turns red if your back leans too far`;
+        setStatus("Camera on — begin when ready. Reps are counted out loud.", "ok");
+        speak(`Ready. ${targetReps} repetitions. Begin when ready.`);
+      },
+      (err) => {
+        running = false;
+        startBtn.hidden = false;
+        setStatus("The camera couldn't start: " + err, "bad");
+      }
+    );
+  });
+}
+
+if (homeMode) {
+  startHome();
+} else if (!room) {
   setStatus(
     "This link is missing its code. Ask your physiotherapist to send the link again.",
     "bad"
@@ -112,7 +211,7 @@ async function start() {
   }
 }
 
-startBtn.addEventListener("click", start);
+if (!homeMode) startBtn.addEventListener("click", start);
 
 flipBtn.addEventListener("click", async () => {
   facing = facing === "environment" ? "user" : "environment";
@@ -121,7 +220,7 @@ flipBtn.addEventListener("click", async () => {
   await start();
 });
 
-stopBtn.addEventListener("click", () => {
+if (!homeMode) stopBtn.addEventListener("click", () => {
   cleanup();
   setStatus("Sharing stopped. Tap Start to share again.", "warn");
   startBtn.hidden = false;

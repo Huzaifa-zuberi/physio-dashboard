@@ -29,6 +29,13 @@ module Report =
     [<Emit("navigator.clipboard.writeText($0).catch(() => {})")>]
     let clipboardWrite (text: string) : unit = jsNative
 
+    [<Emit("window.print()")>]
+    let printPage () : unit = jsNative
+
+    /// Opens a file picker and passes the chosen file's text to the callback.
+    [<Emit("(function(cb){var i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=function(){var f=i.files[0];if(!f)return;var r=new FileReader();r.onload=function(){cb(String(r.result))};r.readAsText(f)};i.click()})($0)")>]
+    let pickTextFile (onText: string -> unit) : unit = jsNative
+
     /// Speaks a short phrase with the browser's built-in voice. Never throws.
     [<Emit("(function(t){ try { var u = new SpeechSynthesisUtterance(t); u.rate = 1.05; window.speechSynthesis.speak(u); } catch (e) {} })($0)")>]
     let speak (text: string) : unit = jsNative

@@ -21,8 +21,13 @@
 
     <div id="status" class="patient-status">Checking your link…</div>
 
-    <div class="cam-area patient-cam">
+    <div class="cam-area patient-cam" id="patient-cam">
       <video id="preview" playsinline autoplay muted></video>
+    </div>
+
+    <div id="homeStats" class="home-stats" hidden>
+      <span id="homeReps" class="hero-value">0</span>
+      <span id="homeTarget" class="mini-label"></span>
     </div>
 
     <button id="start" class="btn big go patient-btn" hidden>📷 Start sharing my camera</button>

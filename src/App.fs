@@ -61,6 +61,11 @@ module App =
           History: float list // newest-first angle trace for the chart
           RepTimestamps: float list // session time of each completed rep, newest first
           LastAttemptPartial: bool
+          CurrentSet: int
+          DoneReps: int // reps banked from completed sets
+          Resting: bool
+          RestMsLeft: float
+          Side: string // "auto" | "left" | "right" tracked body side
           PatientName: string
           SoapS: string
           SoapOExtra: string // therapist's own objective findings
@@ -108,6 +113,12 @@ module App =
         | ExportCsv
         | SetRemoteStatus of string
         | CopyPatientLink
+        | SetSide of string
+        | CopyHomeLink
+        | PrintReport
+        | BackupData
+        | RestoreData
+        | RestoredData of string
         | ToggleVoice
         | CalibrateStart
         | ClearTarget
@@ -127,6 +138,18 @@ module App =
 
     [<Emit("Date.now()")>]
     let private nowMs () : float = jsNative
+
+    /// Starts the "how it should look" coach animation (demo.js, rAF-driven,
+    /// rendered from the same compiled F# engine that scores the patient).
+    [<Import("startDemo", "./demo.js")>]
+    let private startDemo (canvasId: string) : unit = jsNative
+
+    /// Tells the coach animation which exercise to demonstrate.
+    [<Import("setDemoExercise", "./demo.js")>]
+    let private setDemoExercise (id: string) (inflection: float) (complete: float) : unit = jsNative
+
+    let private syncDemo (ex: Exercise) =
+        setDemoExercise ex.Id ex.Thresholds.InflectionAngle ex.Thresholds.CompleteAngle
 
     // ------------------------------------------------------------------
     // Stored data (localStorage, this computer only)
@@ -173,6 +196,10 @@ module App =
             History = []
             RepTimestamps = []
             LastAttemptPartial = false
+            CurrentSet = 1
+            DoneReps = 0
+            Resting = false
+            RestMsLeft = 0.0
             ShowSummary = false
             Calibrating = false
             CalMsLeft = 0.0
@@ -197,6 +224,11 @@ module App =
               History = []
               RepTimestamps = []
               LastAttemptPartial = false
+              CurrentSet = 1
+              DoneReps = 0
+              Resting = false
+              RestMsLeft = 0.0
+              Side = "auto"
               PatientName = ""
               SoapS = ""
               SoapOExtra = ""
@@ -223,7 +255,10 @@ module App =
         model,
         Cmd.ofEffect (fun dispatch ->
             Browser.Dom.window.setInterval ((fun () -> dispatch Tick), int tickMs)
-            |> ignore)
+            |> ignore
+
+            syncDemo model.Exercise
+            startDemo "demo-canvas")
 
     // ------------------------------------------------------------------
     // Clinical status derivation (plain language)
@@ -258,7 +293,11 @@ module App =
         let violations = m.Engine.Violations.Length
         let idleMs = m.SessionMs - m.LastMovementMs
 
-        if not m.Running && m.SessionMs <= 0.0 then
+        if m.Resting then
+            { Status = Green
+              Headline = "Rest break"
+              Advice = Some "Let the patient recover — the next set starts automatically." }
+        elif not m.Running && m.SessionMs <= 0.0 then
             { Status = Red
               Headline = "Ready to begin"
               Advice =
@@ -284,12 +323,10 @@ module App =
                     "Warning: Excessive forward lean detected on the last movement. Remind the patient: chest up, back straight." }
         elif m.LastAttemptPartial then
             { Status = Yellow
-              Headline = "Not going deep enough"
+              Headline = "Repetition didn't count"
               Advice =
-                Some(
-                    sprintf
-                        "The patient is not bending far enough to count the repetition. Ask if anything hurts, or make today's target easier."
-                ) }
+                Some
+                    "The last movement didn't count — either not deep enough, or the position wasn't held long enough. Ask if anything hurts, or make today's target easier." }
         else
             { Status = Green
               Headline =
@@ -320,6 +357,8 @@ module App =
             |> List.average
             |> fun avg -> Some(avg / 1000.0)
 
+    let private totalReps (m: Model) = m.DoneReps + m.Engine.RepCount
+
     let private romText (m: Model) =
         if m.MaxAngle < m.MinAngle then
             "—"
@@ -346,9 +385,11 @@ module App =
             | None -> ""
 
         sprintf
-            "%s: %d of %d repetitions completed, %d attempt(s) too shallow to count. Joint range of motion %s. Pace %s. Forward-lean posture alerts: %d. Active session time %s.%s Measured by camera-based movement tracking."
+            "%s: %d repetitions total (set %d of %d, target %d per set), %d attempt(s) too shallow or not held long enough. Joint range of motion %s. Pace %s. Forward-lean posture alerts: %d. Active session time %s.%s Measured by camera-based movement tracking."
             m.Exercise.Name
-            m.Engine.RepCount
+            (totalReps m)
+            m.CurrentSet
+            m.Exercise.Sets
             m.Exercise.TargetReps
             m.Engine.PartialReps
             (romText m)
@@ -484,9 +525,15 @@ module App =
                 if spine > (activeThresholds m).MaxSpineDeviation then "bad" else "ok"
             )
 
+    /// Angle of the joint this exercise scores.
+    let private scoredAngle (ex: Exercise) (pose: PoseSample) =
+        match ex.Joint with
+        | TrackedJoint.Knee -> jointAngle pose.Hip pose.Knee pose.Ankle
+        | TrackedJoint.Hip -> jointAngle pose.Shoulder pose.Hip pose.Knee
+
     /// Push one pose sample through the kinematic pipeline and the rep engine.
     let private applySample (pose: PoseSample) (model: Model) : Model =
-        let angle = jointAngle pose.Hip pose.Knee pose.Ankle
+        let angle = scoredAngle model.Exercise pose
         let spine = trunkDeviation pose.Shoulder pose.Hip
         let hip = jointAngle pose.Shoulder pose.Hip pose.Knee
 
@@ -505,10 +552,11 @@ module App =
                 match ev with
                 | RepCompleted ->
                     if engine.RepCount = model.Exercise.TargetReps then
-                        Report.speak (sprintf "%d. Goal reached — great work!" engine.RepCount)
+                        Report.speak (sprintf "%d. Set done — great work!" engine.RepCount)
                     else
                         Report.speak (string engine.RepCount)
                 | PartialRepDetected -> Report.speak "Go a little deeper."
+                | HoldTooShort -> Report.speak "Hold it a little longer."
                 | ViolationRegistered _ -> Report.speak "Watch the back. Chest up."
 
         let moved = abs (angle - model.PrevAngle) > 0.4
@@ -525,15 +573,28 @@ module App =
                 MaxAngle = max model.MaxAngle angle
                 History = angle :: model.History |> List.truncate 160 }
 
-        (m, events)
-        ||> List.fold (fun acc ev ->
-            match ev with
-            | RepCompleted ->
-                { acc with
-                    RepTimestamps = acc.SessionMs :: acc.RepTimestamps
-                    LastAttemptPartial = false }
-            | PartialRepDetected -> { acc with LastAttemptPartial = true }
-            | ViolationRegistered _ -> acc)
+        let folded =
+            (m, events)
+            ||> List.fold (fun acc ev ->
+                match ev with
+                | RepCompleted ->
+                    { acc with
+                        RepTimestamps = acc.SessionMs :: acc.RepTimestamps
+                        LastAttemptPartial = false }
+                | PartialRepDetected
+                | HoldTooShort -> { acc with LastAttemptPartial = true }
+                | ViolationRegistered _ -> acc)
+
+        // Set finished? Bank the reps and start the automatic rest break.
+        if folded.Engine.RepCount >= folded.Exercise.TargetReps
+           && folded.CurrentSet < folded.Exercise.Sets then
+            { folded with
+                Resting = true
+                RestMsLeft = float folded.Exercise.RestSeconds * 1000.0
+                DoneReps = folded.DoneReps + folded.Engine.RepCount
+                Engine = FormEngine.initial }
+        else
+            folded
 
     let update (msg: Msg) (model: Model) : Model * Cmd<Msg> =
         match msg with
@@ -549,13 +610,36 @@ module App =
                         SessionMs = model.SessionMs + dt
                         LastTickWallMs = now }
 
+                // Automatic rest between sets: count down, then resume.
                 let m =
-                    match m.Source with
-                    | Simulated mode ->
-                        let m = { m with SimTime = m.SimTime + dt / 1000.0 }
-                        applySample (Simulator.sample mode m.SimTime) m
-                    | LiveCamera
-                    | RemoteCamera -> m
+                    if m.Resting then
+                        let left = m.RestMsLeft - dt
+
+                        if left <= 0.0 then
+                            if m.VoiceOn then Report.speak "Rest over. Next set — go!"
+
+                            { m with
+                                Resting = false
+                                RestMsLeft = 0.0
+                                CurrentSet = m.CurrentSet + 1
+                                // fresh idle clock so the rest itself never
+                                // triggers a false "no movement" alert
+                                LastMovementMs = m.SessionMs }
+                        else
+                            { m with RestMsLeft = left }
+                    else
+                        m
+
+                let m =
+                    if m.Resting then
+                        m
+                    else
+                        match m.Source with
+                        | Simulated mode ->
+                            let m = { m with SimTime = m.SimTime + dt / 1000.0 }
+                            applySample (Simulator.sample mode m.SimTime) m
+                        | LiveCamera
+                        | RemoteCamera -> m
 
                 if m.Calibrating then
                     let m =
@@ -583,12 +667,12 @@ module App =
             if not (isCameraSource model.Source) then
                 model, Cmd.none
             else
-                match Camera.toSample lms with
+                match Camera.toSampleSide model.Side lms with
                 | None -> model, Cmd.none
-                | Some pose when model.Running -> applySample pose model, Cmd.none
+                | Some pose when model.Running && not model.Resting -> applySample pose model, Cmd.none
                 | Some pose ->
                     // Not started yet: show live posture without counting anything.
-                    let angle = jointAngle pose.Hip pose.Knee pose.Ankle
+                    let angle = scoredAngle model.Exercise pose
                     let spine = trunkDeviation pose.Shoulder pose.Hip
                     let hip = jointAngle pose.Shoulder pose.Hip pose.Knee
                     skeletonTone model spine
@@ -631,6 +715,8 @@ module App =
         | SelectExercise id ->
             match Exercises.all |> List.tryFind (fun e -> e.Id = id) with
             | Some ex ->
+                syncDemo ex
+
                 freshMetrics
                     { model with
                         Exercise = ex
@@ -709,7 +795,7 @@ module App =
                 { date = System.DateTime.Now.ToString("yyyy-MM-dd HH:mm")
                   patient = model.PatientName.Trim()
                   exercise = model.Exercise.Name
-                  reps = model.Engine.RepCount
+                  reps = totalReps model
                   partials = model.Engine.PartialReps
                   violations = model.Engine.Violations.Length
                   rom = romText model
@@ -746,6 +832,61 @@ module App =
         | CopyPatientLink ->
             model,
             Cmd.ofEffect (fun _ -> Report.clipboardWrite (Camera.patientLink model.RoomId))
+
+        | SetSide side -> { model with Side = side }, Cmd.none
+
+        | CopyHomeLink ->
+            let t = activeThresholds model
+            let joint = (match model.Exercise.Joint with TrackedJoint.Hip -> "hip" | _ -> "knee")
+
+            model,
+            Cmd.ofEffect (fun _ ->
+                Report.clipboardWrite (
+                    Camera.homeLink
+                        model.Exercise.Name
+                        joint
+                        t.InflectionAngle
+                        t.CompleteAngle
+                        t.MaxSpineDeviation
+                        t.HoldSeconds
+                        model.Exercise.TargetReps
+                ))
+
+        | PrintReport -> model, Cmd.ofEffect (fun _ -> Report.printPage ())
+
+        | BackupData ->
+            model,
+            Cmd.ofEffect (fun _ ->
+                let raw = Report.storageGet storageKey
+
+                Report.saveText
+                    (sprintf "kinetrack-backup-%s.json" (stamp ()))
+                    "application/json"
+                    (if isNull raw || raw = "" then "[]" else raw))
+
+        | RestoreData ->
+            model,
+            Cmd.ofEffect (fun dispatch -> Report.pickTextFile (fun text -> dispatch (RestoredData text)))
+
+        | RestoredData text ->
+            try
+                let sessions =
+                    Report.parseJson text
+                    |> unbox<SavedSession[]>
+                    |> Array.toList
+                    // Accept only entries that look like real session records.
+                    |> List.filter (fun s ->
+                        jsTypeof (box s.date) = "string"
+                        && jsTypeof (box s.reps) = "number"
+                        && jsTypeof (box s.patient) = "string")
+
+                if sessions.IsEmpty then
+                    model, Cmd.none
+                else
+                    Report.storageSet storageKey (Report.toJson (List.toArray sessions))
+                    { model with PastSessions = sessions }, Cmd.none
+            with _ ->
+                model, Cmd.none
 
         | ToggleVoice -> { model with VoiceOn = not model.VoiceOn }, Cmd.none
 
@@ -995,7 +1136,9 @@ module App =
             Html.div [
                 prop.className "rep-hero"
                 prop.children [
-                    Html.span [ prop.className "hero-value"; prop.text (string reps) ]
+                    // Keyed on the count so React remounts it and the pop
+                    // animation replays on every completed rep.
+                    Html.span [ prop.key (string reps); prop.className "hero-value pop"; prop.text (string reps) ]
                     Html.span [ prop.className "rep-target"; prop.text (sprintf "of %d" target) ]
                 ]
             ]
@@ -1011,10 +1154,28 @@ module App =
             Html.div [
                 prop.className "rep-sentence"
                 prop.text (
-                    if reps >= target then
-                        "Goal reached — great session! 🎉"
+                    sprintf
+                        "Set %d of %d · %d reps total · time %s"
+                        m.CurrentSet
+                        m.Exercise.Sets
+                        (totalReps m)
+                        (fmtMs m.SessionMs)
+                )
+            ]
+            (if m.Resting then
+                 Html.div [
+                     prop.className "rep-sentence good"
+                     prop.text (sprintf "😮‍💨 Resting — next set starts in %.0f s" (ceil (m.RestMsLeft / 1000.0)))
+                 ]
+             else
+                 Html.none)
+            Html.div [
+                prop.className "rep-sentence"
+                prop.text (
+                    if m.CurrentSet >= m.Exercise.Sets && reps >= target then
+                        "All sets done — great session! 🎉"
                     else
-                        sprintf "%d more to reach today's goal." remaining
+                        sprintf "%d more in this set." remaining
                 )
             ]
             (match m.CustomTarget with
@@ -1198,6 +1359,22 @@ module App =
              else
                  Html.none)
             Html.div [
+                prop.className "export-row link-row"
+                prop.children [
+                    Html.span [ prop.className "mini-label"; prop.text "Tracked side (e.g. the operated leg):" ]
+                    Html.select [
+                        prop.className "select side-select"
+                        prop.value m.Side
+                        prop.onChange (fun (s: string) -> dispatch (SetSide s))
+                        prop.children [
+                            Html.option [ prop.value "auto"; prop.text "Auto (best visible)" ]
+                            Html.option [ prop.value "left"; prop.text "Left" ]
+                            Html.option [ prop.value "right"; prop.text "Right" ]
+                        ]
+                    ]
+                ]
+            ]
+            Html.div [
                 prop.className "friendly-caption"
                 prop.text (
                     if m.Source = RemoteCamera then
@@ -1374,7 +1551,32 @@ module App =
                         prop.text "Download data (CSV)"
                         prop.onClick (fun _ -> dispatch ExportCsv)
                     ]
+                    Html.button [
+                        prop.className "btn ghost"
+                        prop.text "🖨 Print report"
+                        prop.onClick (fun _ -> dispatch PrintReport)
+                    ]
+                    Html.button [
+                        prop.className "btn ghost"
+                        prop.text "📱 Copy home-exercise link"
+                        prop.onClick (fun _ -> dispatch CopyHomeLink)
+                    ]
+                    Html.button [
+                        prop.className "btn ghost"
+                        prop.text "Backup records"
+                        prop.onClick (fun _ -> dispatch BackupData)
+                    ]
+                    Html.button [
+                        prop.className "btn ghost"
+                        prop.text "Restore records"
+                        prop.onClick (fun _ -> dispatch RestoreData)
+                    ]
                 ]
+            ]
+            Html.div [
+                prop.className "friendly-caption"
+                prop.text
+                    "The home-exercise link opens on the patient's phone and coaches them through this exercise by themselves — reps counted out loud, same scoring engine. It works once the app is online (see the README), just like the live phone link. Backup saves all patient records to a file; Restore loads them on another computer."
             ]
             Html.div [
                 prop.className "soap-label"
@@ -1516,6 +1718,42 @@ module App =
                           prop.text "Each dot is one saved session, oldest to newest. Show this to the patient — progress is the best motivator."
                       ] ]
 
+    // ---------------- coach demo animation ----------------
+
+    let private demoCaption (ex: Exercise) =
+        match ex.Id with
+        | "sit-to-stand" ->
+            "The figure demonstrates a perfect sit-to-stand: rise fully without using the hands, then sit back with control. The message changes exactly when a real rep would count."
+        | "knee-extension" ->
+            "The figure demonstrates a seated knee extension: straighten the knee fully, hold briefly, then lower slowly. The message changes exactly when a real rep would count."
+        | "lunge" ->
+            "The figure demonstrates a forward lunge: step forward and lower the front knee, keeping the torso tall, then push back up. The message changes exactly when a real rep would count."
+        | "squat" ->
+            "The figure demonstrates a perfect squat: bend deep with the chest up, then stand fully tall. The message changes exactly when a real rep would count."
+        | _ ->
+            "The figure demonstrates the perfect movement, drawn by the same engine that scores the patient. "
+            + ex.Cue
+            + " The message changes exactly when a real rep would count."
+
+    let private demoCard (m: Model) =
+        card "demo-card" (sprintf "How it should look — %s" m.Exercise.Name) [
+            Html.div [
+                prop.className "demo-wrap"
+                prop.children [
+                    Html.canvas [
+                        prop.id "demo-canvas"
+                        prop.width 300
+                        prop.height 320
+                        prop.className "demo-canvas"
+                    ]
+                ]
+            ]
+            Html.div [
+                prop.className "friendly-caption"
+                prop.text (demoCaption m.Exercise)
+            ]
+        ]
+
     // ---------------- session summary overlay ----------------
 
     let private summaryOverlay (m: Model) (dispatch: Msg -> unit) =
@@ -1630,7 +1868,7 @@ module App =
                         Html.p [
                             prop.text (
                                 sprintf
-                                    "Knee angle %.0f° · Hip angle %.0f° · Trunk lean %.0f° (limit %.0f°) · Session range of motion %s"
+                                    "Tracked joint %.0f° · Hip angle %.0f° · Trunk lean %.0f° (limit %.0f°) · Session range of motion %s"
                                     m.CurrentAngle
                                     m.CurrentHip
                                     m.CurrentSpine
@@ -1775,12 +2013,37 @@ module App =
                         trafficLightCard info
                         repsCard model dispatch
                         (if isCameraSource model.Source then cameraCard model dispatch else Html.none)
+                        demoCard model
                         progressCard model
                         soapCard model info dispatch
                         detailCard model
                     ]
                 ]
                 summaryOverlay model dispatch
+                // Print-only sheet: browsers render just this when printing.
+                Html.div [
+                    prop.className "print-sheet"
+                    prop.children [
+                        Html.pre [ prop.text (soapText model) ]
+                        Html.pre [
+                            prop.text (
+                                "\nPrevious sessions:\n"
+                                + (model.PastSessions
+                                   |> List.truncate 8
+                                   |> List.map (fun s ->
+                                       sprintf
+                                           "%s — %s — %d reps · %d alerts · pain %d/10 · %s"
+                                           s.date
+                                           s.exercise
+                                           s.reps
+                                           s.violations
+                                           s.pain
+                                           s.duration)
+                                   |> String.concat "\n")
+                            )
+                        ]
+                    ]
+                ]
                 Html.footer [
                     prop.className "foot"
                     prop.text

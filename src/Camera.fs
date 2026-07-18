@@ -42,6 +42,19 @@ module Camera =
     [<Import("setSkeletonTone", "./pose.js")>]
     let setSkeletonTone (tone: string) : unit = jsNative
 
+    /// URL of the self-guided home-exercise page for the patient's phone.
+    [<Emit("new URL('patient.html?mode=home&ex=' + encodeURIComponent($0) + '&joint=' + $1 + '&i=' + $2 + '&c=' + $3 + '&s=' + $4 + '&h=' + $5 + '&reps=' + $6, window.location.href).toString()")>]
+    let homeLink
+        (name: string)
+        (joint: string)
+        (inflection: float)
+        (complete: float)
+        (maxSpine: float)
+        (hold: float)
+        (reps: int)
+        : string =
+        jsNative
+
     /// Short, easy-to-read room code for a patient invite.
     [<Emit("Math.random().toString(36).slice(2, 8)")>]
     let newRoomId () : string = jsNative
@@ -91,3 +104,24 @@ module Camera =
                   Hip = lms.[hipI]
                   Knee = lms.[kneeI]
                   Ankle = lms.[ankleI] }
+
+    /// Force a specific body side ("left"/"right"), or "auto" to pick the
+    /// side the camera sees best.
+    let toSampleSide (side: string) (lms: Landmark[]) : PoseSample option =
+        if isNull (box lms) || lms.Length < 33 then
+            None
+        else
+            match side with
+            | "left" ->
+                Some
+                    { Shoulder = lms.[L_SHOULDER]
+                      Hip = lms.[L_HIP]
+                      Knee = lms.[L_KNEE]
+                      Ankle = lms.[L_ANKLE] }
+            | "right" ->
+                Some
+                    { Shoulder = lms.[R_SHOULDER]
+                      Hip = lms.[R_HIP]
+                      Knee = lms.[R_KNEE]
+                      Ankle = lms.[R_ANKLE] }
+            | _ -> toSample lms

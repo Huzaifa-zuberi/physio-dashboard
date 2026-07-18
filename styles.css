@@ -150,9 +150,13 @@ body {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  flex: 1 1 220px;
+  min-width: 0;
 }
 
-.step.grow { flex: 1; }
+.step.grow { flex: 2 1 320px; }
+
+.step .select { width: 100%; }
 
 .step-label {
   color: var(--ink-muted);
@@ -177,6 +181,7 @@ body {
   display: flex;
   gap: 10px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .btn {
@@ -187,6 +192,7 @@ body {
   cursor: pointer;
   border: 1px solid var(--border);
   transition: filter 0.15s, background 0.15s;
+  white-space: nowrap;
 }
 
 .btn:disabled {
@@ -804,6 +810,15 @@ body {
   text-align: center;
 }
 
+.home-stats {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  text-align: center;
+}
+
 /* ---------- SOAP note ---------- */
 
 .soap-grid {
@@ -1029,6 +1044,217 @@ body {
   color: var(--ink-2);
   font-size: 14.5px;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- coach demo ---------- */
+
+.demo-card { grid-column: span 12; }
+
+.demo-wrap {
+  display: flex;
+  justify-content: center;
+  background: #111110;
+  border: 1px solid var(--baseline);
+  border-radius: 10px;
+  padding: 10px 0;
+}
+
+.demo-canvas {
+  width: 300px;
+  max-width: 100%;
+  height: auto;
+}
+
+/* ---------- motion ---------- */
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+
+.card {
+  animation: rise 0.45s ease both;
+}
+
+.grid > *:nth-child(2) { animation-delay: 0.05s; }
+.grid > *:nth-child(3) { animation-delay: 0.1s; }
+.grid > *:nth-child(4) { animation-delay: 0.15s; }
+.grid > *:nth-child(5) { animation-delay: 0.2s; }
+.grid > *:nth-child(6) { animation-delay: 0.25s; }
+
+.hero-value.pop {
+  display: inline-block;
+  animation: pop 0.35s ease;
+}
+
+.overlay {
+  animation: fadeIn 0.25s ease;
+}
+
+.summary-card {
+  animation: rise 0.3s ease;
+}
+
+.toast {
+  animation: rise 0.3s ease;
+}
+
+.btn.big:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- phones & small tablets ---------- */
+
+@media (max-width: 700px) {
+  body { font-size: 15px; }
+
+  .app { padding: 12px 12px 32px; }
+
+  .grid { gap: 12px; }
+
+  .card { padding: 16px 14px; }
+
+  .topbar { padding: 8px 0 14px; }
+
+  .brand-mark { font-size: 26px; }
+  .brand-name { font-size: 20px; }
+  .brand-sub { font-size: 12px; }
+
+  .pill {
+    font-size: 12px;
+    padding: 6px 13px;
+  }
+
+  /* Setup: everything stacks, full width. */
+  .setup-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .step,
+  .step.grow { flex: none; width: 100%; }
+
+  .select { min-width: 0; width: 100%; }
+
+  /* Big Start on its own row; the three helpers share the next row. */
+  .transport .btn.big {
+    flex: 1 1 100%;
+    padding: 14px 10px;
+  }
+
+  .transport .btn.ghost {
+    flex: 1 1 0;
+    padding: 10px 6px;
+    font-size: 13.5px;
+    text-align: center;
+  }
+
+  /* Traffic light: smaller lights, text still readable. */
+  .traffic-body { gap: 16px; }
+
+  .traffic-housing {
+    gap: 10px;
+    padding: 12px 10px;
+  }
+
+  .light { width: 44px; height: 44px; }
+
+  .status-name { font-size: 26px; }
+  .status-headline { font-size: 15.5px; }
+
+  .alert {
+    font-size: 14.5px;
+    padding: 12px 13px;
+  }
+
+  .hero-value { font-size: 42px; }
+  .hero-value.pop { font-size: 42px; }
+
+  .rep-target { font-size: 16px; }
+
+  .depth-phrase { font-size: 21px; }
+
+  .pain-btn {
+    width: 30px;
+    height: 32px;
+    font-size: 13px;
+  }
+
+  .session-top { gap: 14px; }
+
+  .sum-value { font-size: 21px; }
+
+  .chartlet { max-width: none; min-width: 0; width: 100%; }
+
+  .export-row .btn { flex: 1 1 45%; }
+
+  .export-row .btn.big { flex: 1 1 100%; }
+
+  .remote-link,
+  .remote-link-text { font-size: 11.5px; }
+
+  .cam-off { min-height: 170px; padding: 18px 12px; }
+
+  .summary-card { padding: 18px 16px; }
+
+  .overlay { padding: 12px; }
+
+  .foot { font-size: 12px; }
+}
+
+/* ---------- print ---------- */
+
+.print-sheet { display: none; }
+
+.side-select {
+  min-width: 170px;
+  width: auto;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+@media print {
+  body { background: #fff; }
+  .app, .foot, .overlay { display: none !important; }
+  .print-sheet {
+    display: block;
+    color: #000;
+    font: 12.5px/1.55 "Segoe UI", system-ui, sans-serif;
+    white-space: pre-wrap;
+    padding: 24px;
+  }
+  .print-sheet pre {
+    white-space: pre-wrap;
+    font: inherit;
+  }
 }
 
 /* ---------- footer ---------- */

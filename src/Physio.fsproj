@@ -11,6 +11,7 @@
     <Compile Include="Exercises.fs" />
     <Compile Include="Simulator.fs" />
     <Compile Include="Camera.fs" />
+    <Compile Include="Home.fs" />
     <Compile Include="Report.fs" />
     <Compile Include="Ai.fs" />
     <Compile Include="App.fs" />

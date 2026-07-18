@@ -4,6 +4,7 @@ import { SimMode, sample, SimMode_$reflection } from "./Simulator.fs.js";
 import { all, squat, Exercise_$reflection } from "./Exercises.fs.js";
 import { processFrame, Frame, violationText, violationCode, ExerciseThresholds, initial, EngineState_$reflection } from "./FormEngine.fs.js";
 import { trunkDeviation, jointAngle, Landmark_$reflection } from "./PoseMath.fs.js";
+import { startDemo, setDemoExercise } from "./demo.js";
 import { tail, choose, indexed, last, head, max as max_1, min as min_1, mapIndexed, singleton, tryFind, cons, fold, append, isEmpty, filter, truncate, pairwise, map, average, reverse, length, toArray, ofArray, empty } from "./fable_modules/fable-library-js.4.29.0/List.js";
 import { Cmd_none, Cmd_ofEffect } from "./fable_modules/Fable.Elmish.4.4.0/cmd.fs.js";
 import { replace, join, printf, toText } from "./fable_modules/fable-library-js.4.29.0/String.js";
@@ -12,7 +13,7 @@ import { saveText } from "./Report.fs.js";
 import { startRemotePose, startPose, setSkeletonTone } from "./pose.js";
 import { comparePrimitives, stringHash, createObj, equals, int32ToString, disposeSafe, getEnumerator } from "./fable_modules/fable-library-js.4.29.0/Util.js";
 import { max, min } from "./fable_modules/fable-library-js.4.29.0/Double.js";
-import { toSample } from "./Camera.fs.js";
+import { toSampleSide } from "./Camera.fs.js";
 import { collect, singleton as singleton_1, append as append_1, delay, toList, iterate } from "./fable_modules/fable-library-js.4.29.0/Seq.js";
 import { toArray as toArray_1 } from "./fable_modules/fable-library-js.4.29.0/Option.js";
 import { draftSoap } from "./gemini.js";
@@ -75,7 +76,7 @@ export function SavedSession_$reflection() {
 }
 
 export class Model extends Record {
-    constructor(Exercise, Engine, Source, Running, SimTime, SessionMs, LastTickWallMs, CurrentAngle, CurrentSpine, CurrentHip, PrevAngle, LastMovementMs, MinAngle, MaxAngle, History, RepTimestamps, LastAttemptPartial, PatientName, SoapS, SoapOExtra, SoapA, SoapP, PainLevel, PastSessions, ShowSummary, VoiceOn, Calibrating, CalMsLeft, CalMin, CustomTarget, GeminiKey, KeyDraft, GeminiBusy, GeminiError, CameraStarting, CameraStop, CameraError, RoomId, RemoteStatus) {
+    constructor(Exercise, Engine, Source, Running, SimTime, SessionMs, LastTickWallMs, CurrentAngle, CurrentSpine, CurrentHip, PrevAngle, LastMovementMs, MinAngle, MaxAngle, History, RepTimestamps, LastAttemptPartial, CurrentSet, DoneReps, Resting, RestMsLeft, Side, PatientName, SoapS, SoapOExtra, SoapA, SoapP, PainLevel, PastSessions, ShowSummary, VoiceOn, Calibrating, CalMsLeft, CalMin, CustomTarget, GeminiKey, KeyDraft, GeminiBusy, GeminiError, CameraStarting, CameraStop, CameraError, RoomId, RemoteStatus) {
         super();
         this.Exercise = Exercise;
         this.Engine = Engine;
@@ -94,6 +95,11 @@ export class Model extends Record {
         this.History = History;
         this.RepTimestamps = RepTimestamps;
         this.LastAttemptPartial = LastAttemptPartial;
+        this.CurrentSet = (CurrentSet | 0);
+        this.DoneReps = (DoneReps | 0);
+        this.Resting = Resting;
+        this.RestMsLeft = RestMsLeft;
+        this.Side = Side;
         this.PatientName = PatientName;
         this.SoapS = SoapS;
         this.SoapOExtra = SoapOExtra;
@@ -120,7 +126,7 @@ export class Model extends Record {
 }
 
 export function Model_$reflection() {
-    return record_type("Physio.App.Model", [], Model, () => [["Exercise", Exercise_$reflection()], ["Engine", EngineState_$reflection()], ["Source", Source_$reflection()], ["Running", bool_type], ["SimTime", float64_type], ["SessionMs", float64_type], ["LastTickWallMs", float64_type], ["CurrentAngle", float64_type], ["CurrentSpine", float64_type], ["CurrentHip", float64_type], ["PrevAngle", float64_type], ["LastMovementMs", float64_type], ["MinAngle", float64_type], ["MaxAngle", float64_type], ["History", list_type(float64_type)], ["RepTimestamps", list_type(float64_type)], ["LastAttemptPartial", bool_type], ["PatientName", string_type], ["SoapS", string_type], ["SoapOExtra", string_type], ["SoapA", string_type], ["SoapP", string_type], ["PainLevel", int32_type], ["PastSessions", list_type(SavedSession_$reflection())], ["ShowSummary", bool_type], ["VoiceOn", bool_type], ["Calibrating", bool_type], ["CalMsLeft", float64_type], ["CalMin", float64_type], ["CustomTarget", option_type(float64_type)], ["GeminiKey", string_type], ["KeyDraft", string_type], ["GeminiBusy", bool_type], ["GeminiError", option_type(string_type)], ["CameraStarting", bool_type], ["CameraStop", option_type(lambda_type(unit_type, unit_type))], ["CameraError", option_type(string_type)], ["RoomId", string_type], ["RemoteStatus", string_type]]);
+    return record_type("Physio.App.Model", [], Model, () => [["Exercise", Exercise_$reflection()], ["Engine", EngineState_$reflection()], ["Source", Source_$reflection()], ["Running", bool_type], ["SimTime", float64_type], ["SessionMs", float64_type], ["LastTickWallMs", float64_type], ["CurrentAngle", float64_type], ["CurrentSpine", float64_type], ["CurrentHip", float64_type], ["PrevAngle", float64_type], ["LastMovementMs", float64_type], ["MinAngle", float64_type], ["MaxAngle", float64_type], ["History", list_type(float64_type)], ["RepTimestamps", list_type(float64_type)], ["LastAttemptPartial", bool_type], ["CurrentSet", int32_type], ["DoneReps", int32_type], ["Resting", bool_type], ["RestMsLeft", float64_type], ["Side", string_type], ["PatientName", string_type], ["SoapS", string_type], ["SoapOExtra", string_type], ["SoapA", string_type], ["SoapP", string_type], ["PainLevel", int32_type], ["PastSessions", list_type(SavedSession_$reflection())], ["ShowSummary", bool_type], ["VoiceOn", bool_type], ["Calibrating", bool_type], ["CalMsLeft", float64_type], ["CalMin", float64_type], ["CustomTarget", option_type(float64_type)], ["GeminiKey", string_type], ["KeyDraft", string_type], ["GeminiBusy", bool_type], ["GeminiError", option_type(string_type)], ["CameraStarting", bool_type], ["CameraStop", option_type(lambda_type(unit_type, unit_type))], ["CameraError", option_type(string_type)], ["RoomId", string_type], ["RemoteStatus", string_type]]);
 }
 
 export class Msg extends Union {
@@ -130,17 +136,21 @@ export class Msg extends Union {
         this.fields = fields;
     }
     cases() {
-        return ["Tick", "CameraSample", "CameraReady", "CameraFailed", "StartCamera", "SelectExercise", "SetSource", "Start", "Pause", "Reset", "SetPatientName", "SetSoapS", "SetSoapOExtra", "SetSoapA", "SetSoapP", "SetPain", "SaveSession", "CloseSummary", "CopySoap", "DownloadSoap", "ExportCsv", "SetRemoteStatus", "CopyPatientLink", "ToggleVoice", "CalibrateStart", "ClearTarget", "SetKeyDraft", "SaveGeminiKey", "ClearGeminiKey", "DraftWithAi", "AiDrafted", "AiFailed"];
+        return ["Tick", "CameraSample", "CameraReady", "CameraFailed", "StartCamera", "SelectExercise", "SetSource", "Start", "Pause", "Reset", "SetPatientName", "SetSoapS", "SetSoapOExtra", "SetSoapA", "SetSoapP", "SetPain", "SaveSession", "CloseSummary", "CopySoap", "DownloadSoap", "ExportCsv", "SetRemoteStatus", "CopyPatientLink", "SetSide", "CopyHomeLink", "PrintReport", "BackupData", "RestoreData", "RestoredData", "ToggleVoice", "CalibrateStart", "ClearTarget", "SetKeyDraft", "SaveGeminiKey", "ClearGeminiKey", "DraftWithAi", "AiDrafted", "AiFailed"];
     }
 }
 
 export function Msg_$reflection() {
-    return union_type("Physio.App.Msg", [], Msg, () => [[], [["Item", array_type(Landmark_$reflection())]], [["Item", lambda_type(unit_type, unit_type)]], [["Item", string_type]], [], [["Item", string_type]], [["Item", Source_$reflection()]], [], [], [], [["Item", string_type]], [["Item", string_type]], [["Item", string_type]], [["Item", string_type]], [["Item", string_type]], [["Item", int32_type]], [], [], [], [], [], [["Item", string_type]], [], [], [], [], [["Item", string_type]], [], [], [], [["Item1", string_type], ["Item2", string_type]], [["Item", string_type]]]);
+    return union_type("Physio.App.Msg", [], Msg, () => [[], [["Item", array_type(Landmark_$reflection())]], [["Item", lambda_type(unit_type, unit_type)]], [["Item", string_type]], [], [["Item", string_type]], [["Item", Source_$reflection()]], [], [], [], [["Item", string_type]], [["Item", string_type]], [["Item", string_type]], [["Item", string_type]], [["Item", string_type]], [["Item", int32_type]], [], [], [], [], [], [["Item", string_type]], [], [["Item", string_type]], [], [], [], [], [["Item", string_type]], [], [], [], [["Item", string_type]], [], [], [], [["Item1", string_type], ["Item2", string_type]], [["Item", string_type]]]);
 }
 
 const tickMs = 66;
 
 const maxStepMs = 250;
+
+function syncDemo(ex) {
+    setDemoExercise(ex.Id, ex.Thresholds.InflectionAngle, ex.Thresholds.CompleteAngle);
+}
 
 const storageKey = "kinetrack-sessions";
 
@@ -176,14 +186,17 @@ function loadGeminiKey() {
 }
 
 function freshMetrics(model) {
-    return new Model(model.Exercise, initial, model.Source, model.Running, 0, 0, 0, 176, 6, 170, 176, 0, 180, 0, empty(), empty(), false, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, false, model.VoiceOn, false, 0, 180, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus);
+    return new Model(model.Exercise, initial, model.Source, model.Running, 0, 0, 0, 176, 6, 170, 176, 0, 180, 0, empty(), empty(), false, 1, 0, false, 0, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, false, model.VoiceOn, false, 0, 180, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus);
 }
 
 export function init() {
-    return [new Model(squat, initial, new Source(1, []), false, 0, 0, 0, 176, 6, 170, 176, 0, 180, 0, empty(), empty(), false, "", "", "", "", "", 0, loadSessions(), false, true, false, 0, 180, undefined, loadGeminiKey(), "", false, undefined, false, undefined, undefined, "", ""), Cmd_ofEffect((dispatch) => {
+    const model = new Model(squat, initial, new Source(1, []), false, 0, 0, 0, 176, 6, 170, 176, 0, 180, 0, empty(), empty(), false, 1, 0, false, 0, "auto", "", "", "", "", "", 0, loadSessions(), false, true, false, 0, 180, undefined, loadGeminiKey(), "", false, undefined, false, undefined, undefined, "", "");
+    return [model, Cmd_ofEffect((dispatch) => {
         window.setInterval(() => {
             dispatch(new Msg(0, []));
         }, ~~tickMs);
+        syncDemo(model.Exercise);
+        startDemo("demo-canvas");
     })];
 }
 
@@ -232,13 +245,16 @@ export function activeThresholds(m) {
         return t;
     }
     else {
-        return new ExerciseThresholds(matchValue, t.CompleteAngle, t.MaxSpineDeviation);
+        return new ExerciseThresholds(matchValue, t.CompleteAngle, t.MaxSpineDeviation, t.HoldSeconds);
     }
 }
 
 export function deriveStatus(m) {
     const violations = length(m.Engine.Violations) | 0;
-    if (!m.Running && (m.SessionMs <= 0)) {
+    if (m.Resting) {
+        return new StatusInfo(new ClinicalStatus(0, []), "Rest break", "Let the patient recover — the next set starts automatically.");
+    }
+    else if (!m.Running && (m.SessionMs <= 0)) {
         return new StatusInfo(new ClinicalStatus(2, []), "Ready to begin", "Turn on the camera so you can see the patient, then press the green Start button.");
     }
     else if (violations >= 2) {
@@ -251,7 +267,7 @@ export function deriveStatus(m) {
         return new StatusInfo(new ClinicalStatus(1, []), "Posture warning", "Warning: Excessive forward lean detected on the last movement. Remind the patient: chest up, back straight.");
     }
     else if (m.LastAttemptPartial) {
-        return new StatusInfo(new ClinicalStatus(1, []), "Not going deep enough", toText(printf("The patient is not bending far enough to count the repetition. Ask if anything hurts, or make today\'s target easier.")));
+        return new StatusInfo(new ClinicalStatus(1, []), "Repetition didn\'t count", "The last movement didn\'t count — either not deep enough, or the position wasn\'t held long enough. Ask if anything hurts, or make today\'s target easier.");
     }
     else {
         return new StatusInfo(new ClinicalStatus(0, []), (m.Engine.RepCount > 0) ? "Moving well — keep going" : "Watching the movement…", undefined);
@@ -277,6 +293,10 @@ function repTempo(m) {
             DivideByInt: (x, i) => (x / i),
         }) / 1000;
     }
+}
+
+function totalReps(m) {
+    return m.DoneReps + m.Engine.RepCount;
 }
 
 function romText(m) {
@@ -311,10 +331,11 @@ function buildObjective(m) {
         const a = matchValue_1;
         target = toText(printf(" Calibrated per-patient target depth: %.0f°."))(a);
     }
-    const arg_6 = romText(m);
-    const arg_8 = length(m.Engine.Violations) | 0;
-    const arg_9 = fmtMs(m.SessionMs);
-    return toText(printf("%s: %d of %d repetitions completed, %d attempt(s) too shallow to count. Joint range of motion %s. Pace %s. Forward-lean posture alerts: %d. Active session time %s.%s Measured by camera-based movement tracking."))(m.Exercise.Name)(m.Engine.RepCount)(m.Exercise.TargetReps)(m.Engine.PartialReps)(arg_6)(pace)(arg_8)(arg_9)(target);
+    const arg_3 = totalReps(m) | 0;
+    const arg_8 = romText(m);
+    const arg_10 = length(m.Engine.Violations) | 0;
+    const arg_11 = fmtMs(m.SessionMs);
+    return toText(printf("%s: %d repetitions total (set %d of %d, target %d per set), %d attempt(s) too shallow or not held long enough. Joint range of motion %s. Pace %s. Forward-lean posture alerts: %d. Active session time %s.%s Measured by camera-based movement tracking."))(m.Exercise.Name)(arg_3)(m.CurrentSet)(m.Exercise.Sets)(m.Exercise.TargetReps)(m.Engine.PartialReps)(arg_8)(pace)(arg_10)(arg_11)(target);
 }
 
 function assessSuggestion(info) {
@@ -390,8 +411,17 @@ function skeletonTone(m, spine) {
     }
 }
 
+function scoredAngle(ex, pose) {
+    if (ex.Joint.tag === 1) {
+        return jointAngle(pose.Shoulder, pose.Hip, pose.Knee);
+    }
+    else {
+        return jointAngle(pose.Hip, pose.Knee, pose.Ankle);
+    }
+}
+
 function applySample(pose, model) {
-    const angle = jointAngle(pose.Hip, pose.Knee, pose.Ankle);
+    const angle = scoredAngle(model.Exercise, pose);
     const spine = trunkDeviation(pose.Shoulder, pose.Hip);
     const hip = jointAngle(pose.Shoulder, pose.Hip, pose.Knee);
     skeletonTone(model, spine);
@@ -410,12 +440,16 @@ function applySample(pose, model) {
                         break;
                     }
                     case 2: {
+                        (function(t){ try { var u = new SpeechSynthesisUtterance(t); u.rate = 1.05; window.speechSynthesis.speak(u); } catch (e) {} })("Hold it a little longer.");
+                        break;
+                    }
+                    case 3: {
                         (function(t){ try { var u = new SpeechSynthesisUtterance(t); u.rate = 1.05; window.speechSynthesis.speak(u); } catch (e) {} })("Watch the back. Chest up.");
                         break;
                     }
                     default:
                         if (engine.RepCount === model.Exercise.TargetReps) {
-                            (function(t){ try { var u = new SpeechSynthesisUtterance(t); u.rate = 1.05; window.speechSynthesis.speak(u); } catch (e) {} })(toText(printf("%d. Goal reached — great work!"))(engine.RepCount));
+                            (function(t){ try { var u = new SpeechSynthesisUtterance(t); u.rate = 1.05; window.speechSynthesis.speak(u); } catch (e) {} })(toText(printf("%d. Set done — great work!"))(engine.RepCount));
                         }
                         else {
                             (function(t){ try { var u = new SpeechSynthesisUtterance(t); u.rate = 1.05; window.speechSynthesis.speak(u); } catch (e) {} })(int32ToString(engine.RepCount));
@@ -427,16 +461,23 @@ function applySample(pose, model) {
             disposeSafe(enumerator);
         }
     }
-    return fold((acc, ev_1) => {
+    const folded = fold((acc, ev_1) => {
         switch (ev_1.tag) {
             case 1:
-                return new Model(acc.Exercise, acc.Engine, acc.Source, acc.Running, acc.SimTime, acc.SessionMs, acc.LastTickWallMs, acc.CurrentAngle, acc.CurrentSpine, acc.CurrentHip, acc.PrevAngle, acc.LastMovementMs, acc.MinAngle, acc.MaxAngle, acc.History, acc.RepTimestamps, true, acc.PatientName, acc.SoapS, acc.SoapOExtra, acc.SoapA, acc.SoapP, acc.PainLevel, acc.PastSessions, acc.ShowSummary, acc.VoiceOn, acc.Calibrating, acc.CalMsLeft, acc.CalMin, acc.CustomTarget, acc.GeminiKey, acc.KeyDraft, acc.GeminiBusy, acc.GeminiError, acc.CameraStarting, acc.CameraStop, acc.CameraError, acc.RoomId, acc.RemoteStatus);
             case 2:
+                return new Model(acc.Exercise, acc.Engine, acc.Source, acc.Running, acc.SimTime, acc.SessionMs, acc.LastTickWallMs, acc.CurrentAngle, acc.CurrentSpine, acc.CurrentHip, acc.PrevAngle, acc.LastMovementMs, acc.MinAngle, acc.MaxAngle, acc.History, acc.RepTimestamps, true, acc.CurrentSet, acc.DoneReps, acc.Resting, acc.RestMsLeft, acc.Side, acc.PatientName, acc.SoapS, acc.SoapOExtra, acc.SoapA, acc.SoapP, acc.PainLevel, acc.PastSessions, acc.ShowSummary, acc.VoiceOn, acc.Calibrating, acc.CalMsLeft, acc.CalMin, acc.CustomTarget, acc.GeminiKey, acc.KeyDraft, acc.GeminiBusy, acc.GeminiError, acc.CameraStarting, acc.CameraStop, acc.CameraError, acc.RoomId, acc.RemoteStatus);
+            case 3:
                 return acc;
             default:
-                return new Model(acc.Exercise, acc.Engine, acc.Source, acc.Running, acc.SimTime, acc.SessionMs, acc.LastTickWallMs, acc.CurrentAngle, acc.CurrentSpine, acc.CurrentHip, acc.PrevAngle, acc.LastMovementMs, acc.MinAngle, acc.MaxAngle, acc.History, cons(acc.SessionMs, acc.RepTimestamps), false, acc.PatientName, acc.SoapS, acc.SoapOExtra, acc.SoapA, acc.SoapP, acc.PainLevel, acc.PastSessions, acc.ShowSummary, acc.VoiceOn, acc.Calibrating, acc.CalMsLeft, acc.CalMin, acc.CustomTarget, acc.GeminiKey, acc.KeyDraft, acc.GeminiBusy, acc.GeminiError, acc.CameraStarting, acc.CameraStop, acc.CameraError, acc.RoomId, acc.RemoteStatus);
+                return new Model(acc.Exercise, acc.Engine, acc.Source, acc.Running, acc.SimTime, acc.SessionMs, acc.LastTickWallMs, acc.CurrentAngle, acc.CurrentSpine, acc.CurrentHip, acc.PrevAngle, acc.LastMovementMs, acc.MinAngle, acc.MaxAngle, acc.History, cons(acc.SessionMs, acc.RepTimestamps), false, acc.CurrentSet, acc.DoneReps, acc.Resting, acc.RestMsLeft, acc.Side, acc.PatientName, acc.SoapS, acc.SoapOExtra, acc.SoapA, acc.SoapP, acc.PainLevel, acc.PastSessions, acc.ShowSummary, acc.VoiceOn, acc.Calibrating, acc.CalMsLeft, acc.CalMin, acc.CustomTarget, acc.GeminiKey, acc.KeyDraft, acc.GeminiBusy, acc.GeminiError, acc.CameraStarting, acc.CameraStop, acc.CameraError, acc.RoomId, acc.RemoteStatus);
         }
-    }, new Model(model.Exercise, engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, angle, spine, hip, angle, (Math.abs(angle - model.PrevAngle) > 0.4) ? model.SessionMs : model.LastMovementMs, min(model.MinAngle, angle), max(model.MaxAngle, angle), truncate(160, cons(angle, model.History)), model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), events);
+    }, new Model(model.Exercise, engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, angle, spine, hip, angle, (Math.abs(angle - model.PrevAngle) > 0.4) ? model.SessionMs : model.LastMovementMs, min(model.MinAngle, angle), max(model.MaxAngle, angle), truncate(160, cons(angle, model.History)), model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), events);
+    if ((folded.Engine.RepCount >= folded.Exercise.TargetReps) && (folded.CurrentSet < folded.Exercise.Sets)) {
+        return new Model(folded.Exercise, initial, folded.Source, folded.Running, folded.SimTime, folded.SessionMs, folded.LastTickWallMs, folded.CurrentAngle, folded.CurrentSpine, folded.CurrentHip, folded.PrevAngle, folded.LastMovementMs, folded.MinAngle, folded.MaxAngle, folded.History, folded.RepTimestamps, folded.LastAttemptPartial, folded.CurrentSet, folded.DoneReps + folded.Engine.RepCount, true, folded.Exercise.RestSeconds * 1000, folded.Side, folded.PatientName, folded.SoapS, folded.SoapOExtra, folded.SoapA, folded.SoapP, folded.PainLevel, folded.PastSessions, folded.ShowSummary, folded.VoiceOn, folded.Calibrating, folded.CalMsLeft, folded.CalMin, folded.CustomTarget, folded.GeminiKey, folded.KeyDraft, folded.GeminiBusy, folded.GeminiError, folded.CameraStarting, folded.CameraStop, folded.CameraError, folded.RoomId, folded.RemoteStatus);
+    }
+    else {
+        return folded;
+    }
 }
 
 export function update(msg, model) {
@@ -447,19 +488,19 @@ export function update(msg, model) {
                 return [model, Cmd_none()];
             }
             else {
-                const matchValue_1 = toSample(msg.fields[0]);
+                const matchValue_1 = toSampleSide(model.Side, msg.fields[0]);
                 if (matchValue_1 != null) {
-                    if ((pose = matchValue_1, model.Running)) {
+                    if ((pose = matchValue_1, model.Running && !model.Resting)) {
                         const pose_1 = matchValue_1;
                         return [applySample(pose_1, model), Cmd_none()];
                     }
                     else {
                         const pose_2 = matchValue_1;
-                        const angle = jointAngle(pose_2.Hip, pose_2.Knee, pose_2.Ankle);
+                        const angle = scoredAngle(model.Exercise, pose_2);
                         const spine = trunkDeviation(pose_2.Shoulder, pose_2.Hip);
                         const hip = jointAngle(pose_2.Shoulder, pose_2.Hip, pose_2.Knee);
                         skeletonTone(model, spine);
-                        return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, angle, spine, hip, angle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+                        return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, angle, spine, hip, angle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
                     }
                 }
                 else {
@@ -467,7 +508,7 @@ export function update(msg, model) {
                 }
             }
         case 4:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, true, model.CameraStop, undefined, model.RoomId, model.RemoteStatus), Cmd_ofEffect((dispatch) => {
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, true, model.CameraStop, undefined, model.RoomId, model.RemoteStatus), Cmd_ofEffect((dispatch) => {
                 startPose("cam-slot", (lms_1) => {
                     dispatch(new Msg(1, [lms_1]));
                 }, (stop) => {
@@ -479,22 +520,24 @@ export function update(msg, model) {
         case 2: {
             const stop_1 = msg.fields[0];
             if (isCameraSource(model.Source)) {
-                return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, false, stop_1, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+                return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, false, stop_1, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
             }
             else {
                 stop_1();
-                return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, false, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+                return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, false, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
             }
         }
         case 3:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, false, undefined, msg.fields[0], model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, false, undefined, msg.fields[0], model.RoomId, model.RemoteStatus), Cmd_none()];
         case 5: {
             const matchValue_2 = tryFind((e) => (e.Id === msg.fields[0]), all);
             if (matchValue_2 == null) {
                 return [model, Cmd_none()];
             }
             else {
-                return [freshMetrics(new Model(matchValue_2, model.Engine, model.Source, false, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, undefined, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus)), Cmd_none()];
+                const ex = matchValue_2;
+                syncDemo(ex);
+                return [freshMetrics(new Model(ex, model.Engine, model.Source, false, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, undefined, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus)), Cmd_none()];
             }
         }
         case 6: {
@@ -508,10 +551,10 @@ export function update(msg, model) {
                         stop_2();
                     }, toArray_1(model.CameraStop));
                 }
-                const m_4 = new Model(model.Exercise, model.Engine, src, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, false, (equals(src, new Source(1, [])) && equals(model.Source, new Source(1, []))) ? model.CameraStop : undefined, undefined, model.RoomId, "");
+                const m_5 = new Model(model.Exercise, model.Engine, src, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, false, (equals(src, new Source(1, [])) && equals(model.Source, new Source(1, []))) ? model.CameraStop : undefined, undefined, model.RoomId, "");
                 if (src.tag === 2) {
                     const room = Math.random().toString(36).slice(2, 8);
-                    return [new Model(m_4.Exercise, m_4.Engine, m_4.Source, m_4.Running, m_4.SimTime, m_4.SessionMs, m_4.LastTickWallMs, m_4.CurrentAngle, m_4.CurrentSpine, m_4.CurrentHip, m_4.PrevAngle, m_4.LastMovementMs, m_4.MinAngle, m_4.MaxAngle, m_4.History, m_4.RepTimestamps, m_4.LastAttemptPartial, m_4.PatientName, m_4.SoapS, m_4.SoapOExtra, m_4.SoapA, m_4.SoapP, m_4.PainLevel, m_4.PastSessions, m_4.ShowSummary, m_4.VoiceOn, m_4.Calibrating, m_4.CalMsLeft, m_4.CalMin, m_4.CustomTarget, m_4.GeminiKey, m_4.KeyDraft, m_4.GeminiBusy, m_4.GeminiError, m_4.CameraStarting, m_4.CameraStop, m_4.CameraError, room, m_4.RemoteStatus), Cmd_ofEffect((dispatch_1) => {
+                    return [new Model(m_5.Exercise, m_5.Engine, m_5.Source, m_5.Running, m_5.SimTime, m_5.SessionMs, m_5.LastTickWallMs, m_5.CurrentAngle, m_5.CurrentSpine, m_5.CurrentHip, m_5.PrevAngle, m_5.LastMovementMs, m_5.MinAngle, m_5.MaxAngle, m_5.History, m_5.RepTimestamps, m_5.LastAttemptPartial, m_5.CurrentSet, m_5.DoneReps, m_5.Resting, m_5.RestMsLeft, m_5.Side, m_5.PatientName, m_5.SoapS, m_5.SoapOExtra, m_5.SoapA, m_5.SoapP, m_5.PainLevel, m_5.PastSessions, m_5.ShowSummary, m_5.VoiceOn, m_5.Calibrating, m_5.CalMsLeft, m_5.CalMin, m_5.CustomTarget, m_5.GeminiKey, m_5.KeyDraft, m_5.GeminiBusy, m_5.GeminiError, m_5.CameraStarting, m_5.CameraStop, m_5.CameraError, room, m_5.RemoteStatus), Cmd_ofEffect((dispatch_1) => {
                         startRemotePose("cam-slot", room, new URL('patient.html?room=' + room, window.location.href).toString(), (lms_2) => {
                             dispatch_1(new Msg(1, [lms_2]));
                         }, (stop_3) => {
@@ -524,35 +567,35 @@ export function update(msg, model) {
                     })];
                 }
                 else {
-                    return [m_4, Cmd_none()];
+                    return [m_5, Cmd_none()];
                 }
             }
         }
         case 7:
-            return [new Model(model.Exercise, model.Engine, model.Source, true, model.SimTime, model.SessionMs, Date.now(), model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.SessionMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, true, model.SimTime, model.SessionMs, Date.now(), model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.SessionMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         case 8:
-            return [new Model(model.Exercise, model.Engine, model.Source, false, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, false, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         case 9:
-            return [freshMetrics(new Model(model.Exercise, model.Engine, model.Source, false, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, "", "", "", "", 0, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus)), Cmd_none()];
+            return [freshMetrics(new Model(model.Exercise, model.Engine, model.Source, false, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, "", "", "", "", 0, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus)), Cmd_none()];
         case 10:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, msg.fields[0], model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, msg.fields[0], model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         case 11:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, msg.fields[0], model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, msg.fields[0], model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         case 12:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, msg.fields[0], model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, msg.fields[0], model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         case 13:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, msg.fields[0], model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, msg.fields[0], model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         case 14:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, msg.fields[0], model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, msg.fields[0], model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         case 15:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, msg.fields[0], model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, msg.fields[0], model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         case 16: {
-            const sessions = truncate(200, cons(new SavedSession(toString(now_1(), "yyyy-MM-dd HH:mm"), model.PatientName.trim(), model.Exercise.Name, model.Engine.RepCount, model.Engine.PartialReps, length(model.Engine.Violations), romText(model), (model.MaxAngle < model.MinAngle) ? Number.NaN : model.MinAngle, model.PainLevel, fmtMs(model.SessionMs), soapText(model)), model.PastSessions));
+            const sessions = truncate(200, cons(new SavedSession(toString(now_1(), "yyyy-MM-dd HH:mm"), model.PatientName.trim(), model.Exercise.Name, totalReps(model), model.Engine.PartialReps, length(model.Engine.Violations), romText(model), (model.MaxAngle < model.MinAngle) ? Number.NaN : model.MinAngle, model.PainLevel, fmtMs(model.SessionMs), soapText(model)), model.PastSessions));
             saveSessions(sessions);
-            return [new Model(model.Exercise, model.Engine, model.Source, false, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, sessions, true, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, false, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, sessions, true, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         }
         case 17:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, false, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, false, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         case 18:
             return [model, Cmd_ofEffect((_arg) => {
                 navigator.clipboard.writeText(soapText(model)).catch(() => {});
@@ -567,44 +610,90 @@ export function update(msg, model) {
                 exportCsv(model);
             })];
         case 21:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, msg.fields[0]), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, msg.fields[0]), Cmd_none()];
         case 22:
             return [model, Cmd_ofEffect((_arg_3) => {
                 navigator.clipboard.writeText(new URL('patient.html?room=' + model.RoomId, window.location.href).toString()).catch(() => {});
             })];
         case 23:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, !model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, msg.fields[0], model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         case 24: {
+            const t = activeThresholds(model);
+            const joint = (model.Exercise.Joint.tag === 1) ? "hip" : "knee";
+            return [model, Cmd_ofEffect((_arg_4) => {
+                navigator.clipboard.writeText(new URL('patient.html?mode=home&ex=' + encodeURIComponent(model.Exercise.Name) + '&joint=' + joint + '&i=' + t.InflectionAngle + '&c=' + t.CompleteAngle + '&s=' + t.MaxSpineDeviation + '&h=' + t.HoldSeconds + '&reps=' + model.Exercise.TargetReps, window.location.href).toString()).catch(() => {});
+            })];
+        }
+        case 25:
+            return [model, Cmd_ofEffect((_arg_5) => {
+                window.print();
+            })];
+        case 26:
+            return [model, Cmd_ofEffect((_arg_6) => {
+                let arg_2;
+                const raw = localStorage.getItem(storageKey);
+                saveText((arg_2 = stamp(), toText(printf("kinetrack-backup-%s.json"))(arg_2)), "application/json", ((raw == null) ? true : (raw === "")) ? "[]" : raw);
+            })];
+        case 27:
+            return [model, Cmd_ofEffect((dispatch_2) => {
+                (function(cb){var i=document.createElement('input');i.type='file';i.accept='.json,application/json';i.onchange=function(){var f=i.files[0];if(!f)return;var r=new FileReader();r.onload=function(){cb(String(r.result))};r.readAsText(f)};i.click()})((text_4) => {
+                    dispatch_2(new Msg(28, [text_4]));
+                });
+            })];
+        case 28:
+            try {
+                const sessions_1 = filter((s) => {
+                    if (((typeof s.date) === "string") && ((typeof s.reps) === "number")) {
+                        return (typeof s.patient) === "string";
+                    }
+                    else {
+                        return false;
+                    }
+                }, ofArray(JSON.parse(msg.fields[0])));
+                if (isEmpty(sessions_1)) {
+                    return [model, Cmd_none()];
+                }
+                else {
+                    localStorage.setItem(storageKey, (JSON.stringify(toArray(sessions_1))));
+                    return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, sessions_1, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+                }
+            }
+            catch (matchValue_4) {
+                return [model, Cmd_none()];
+            }
+        case 29:
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, !model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+        case 30: {
             if (model.VoiceOn) {
                 (function(t){ try { var u = new SpeechSynthesisUtterance(t); u.rate = 1.05; window.speechSynthesis.speak(u); } catch (e) {} })("Calibration. Ask the patient to bend as deep as comfortable, three times.");
             }
-            return [(bind$0040 = freshMetrics(model), new Model(bind$0040.Exercise, bind$0040.Engine, bind$0040.Source, true, bind$0040.SimTime, bind$0040.SessionMs, Date.now(), bind$0040.CurrentAngle, bind$0040.CurrentSpine, bind$0040.CurrentHip, bind$0040.PrevAngle, bind$0040.LastMovementMs, bind$0040.MinAngle, bind$0040.MaxAngle, bind$0040.History, bind$0040.RepTimestamps, bind$0040.LastAttemptPartial, bind$0040.PatientName, bind$0040.SoapS, bind$0040.SoapOExtra, bind$0040.SoapA, bind$0040.SoapP, bind$0040.PainLevel, bind$0040.PastSessions, bind$0040.ShowSummary, bind$0040.VoiceOn, true, 12000, 180, bind$0040.CustomTarget, bind$0040.GeminiKey, bind$0040.KeyDraft, bind$0040.GeminiBusy, bind$0040.GeminiError, bind$0040.CameraStarting, bind$0040.CameraStop, bind$0040.CameraError, bind$0040.RoomId, bind$0040.RemoteStatus)), Cmd_none()];
+            return [(bind$0040 = freshMetrics(model), new Model(bind$0040.Exercise, bind$0040.Engine, bind$0040.Source, true, bind$0040.SimTime, bind$0040.SessionMs, Date.now(), bind$0040.CurrentAngle, bind$0040.CurrentSpine, bind$0040.CurrentHip, bind$0040.PrevAngle, bind$0040.LastMovementMs, bind$0040.MinAngle, bind$0040.MaxAngle, bind$0040.History, bind$0040.RepTimestamps, bind$0040.LastAttemptPartial, bind$0040.CurrentSet, bind$0040.DoneReps, bind$0040.Resting, bind$0040.RestMsLeft, bind$0040.Side, bind$0040.PatientName, bind$0040.SoapS, bind$0040.SoapOExtra, bind$0040.SoapA, bind$0040.SoapP, bind$0040.PainLevel, bind$0040.PastSessions, bind$0040.ShowSummary, bind$0040.VoiceOn, true, 12000, 180, bind$0040.CustomTarget, bind$0040.GeminiKey, bind$0040.KeyDraft, bind$0040.GeminiBusy, bind$0040.GeminiError, bind$0040.CameraStarting, bind$0040.CameraStop, bind$0040.CameraError, bind$0040.RoomId, bind$0040.RemoteStatus)), Cmd_none()];
         }
-        case 25:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, undefined, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
-        case 26:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, msg.fields[0], model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
-        case 27: {
+        case 31:
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, undefined, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+        case 32:
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, msg.fields[0], model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+        case 33: {
             const key = model.KeyDraft.trim();
             localStorage.setItem(geminiKeyStorage, key);
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, key, "", model.GeminiBusy, undefined, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, key, "", model.GeminiBusy, undefined, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         }
-        case 28: {
+        case 34: {
             localStorage.setItem(geminiKeyStorage, "");
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, "", "", model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, "", "", model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         }
-        case 29:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, true, undefined, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_ofEffect((dispatch_2) => {
+        case 35:
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, true, undefined, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_ofEffect((dispatch_3) => {
                 draftSoap(model.GeminiKey.trim(), aiPayload(model), (a, p) => {
-                    dispatch_2(new Msg(30, [a, p]));
+                    dispatch_3(new Msg(36, [a, p]));
                 }, (e_1) => {
-                    dispatch_2(new Msg(31, [e_1]));
+                    dispatch_3(new Msg(37, [e_1]));
                 });
             })];
-        case 30:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, msg.fields[0], msg.fields[1], model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, false, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
-        case 31:
-            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, false, msg.fields[0], model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+        case 36:
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, msg.fields[0], msg.fields[1], model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, false, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
+        case 37:
+            return [new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs, model.LastTickWallMs, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, false, msg.fields[0], model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus), Cmd_none()];
         default:
             if (!model.Running) {
                 return [model, Cmd_none()];
@@ -612,35 +701,56 @@ export function update(msg, model) {
             else {
                 const now = Date.now();
                 const dt = min(maxStepMs, max(0, now - model.LastTickWallMs));
-                const m = new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs + dt, now, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus);
-                let m_2;
-                const matchValue = m.Source;
-                switch (matchValue.tag) {
-                    case 1:
-                    case 2: {
-                        m_2 = m;
-                        break;
-                    }
-                    default: {
-                        const m_1 = new Model(m.Exercise, m.Engine, m.Source, m.Running, m.SimTime + (dt / 1000), m.SessionMs, m.LastTickWallMs, m.CurrentAngle, m.CurrentSpine, m.CurrentHip, m.PrevAngle, m.LastMovementMs, m.MinAngle, m.MaxAngle, m.History, m.RepTimestamps, m.LastAttemptPartial, m.PatientName, m.SoapS, m.SoapOExtra, m.SoapA, m.SoapP, m.PainLevel, m.PastSessions, m.ShowSummary, m.VoiceOn, m.Calibrating, m.CalMsLeft, m.CalMin, m.CustomTarget, m.GeminiKey, m.KeyDraft, m.GeminiBusy, m.GeminiError, m.CameraStarting, m.CameraStop, m.CameraError, m.RoomId, m.RemoteStatus);
-                        m_2 = applySample(sample(matchValue.fields[0], m_1.SimTime), m_1);
-                    }
-                }
-                if (m_2.Calibrating) {
-                    const m_3 = new Model(m_2.Exercise, m_2.Engine, m_2.Source, m_2.Running, m_2.SimTime, m_2.SessionMs, m_2.LastTickWallMs, m_2.CurrentAngle, m_2.CurrentSpine, m_2.CurrentHip, m_2.PrevAngle, m_2.LastMovementMs, m_2.MinAngle, m_2.MaxAngle, m_2.History, m_2.RepTimestamps, m_2.LastAttemptPartial, m_2.PatientName, m_2.SoapS, m_2.SoapOExtra, m_2.SoapA, m_2.SoapP, m_2.PainLevel, m_2.PastSessions, m_2.ShowSummary, m_2.VoiceOn, m_2.Calibrating, m_2.CalMsLeft - dt, min(m_2.CalMin, m_2.CurrentAngle), m_2.CustomTarget, m_2.GeminiKey, m_2.KeyDraft, m_2.GeminiBusy, m_2.GeminiError, m_2.CameraStarting, m_2.CameraStop, m_2.CameraError, m_2.RoomId, m_2.RemoteStatus);
-                    if (m_3.CalMsLeft <= 0) {
-                        const target = max(60, min(140, m_3.CalMin + 8));
-                        if (m_3.VoiceOn) {
-                            (function(t){ try { var u = new SpeechSynthesisUtterance(t); u.rate = 1.05; window.speechSynthesis.speak(u); } catch (e) {} })(toText(printf("Target set to %.0f degrees."))(target));
+                const m = new Model(model.Exercise, model.Engine, model.Source, model.Running, model.SimTime, model.SessionMs + dt, now, model.CurrentAngle, model.CurrentSpine, model.CurrentHip, model.PrevAngle, model.LastMovementMs, model.MinAngle, model.MaxAngle, model.History, model.RepTimestamps, model.LastAttemptPartial, model.CurrentSet, model.DoneReps, model.Resting, model.RestMsLeft, model.Side, model.PatientName, model.SoapS, model.SoapOExtra, model.SoapA, model.SoapP, model.PainLevel, model.PastSessions, model.ShowSummary, model.VoiceOn, model.Calibrating, model.CalMsLeft, model.CalMin, model.CustomTarget, model.GeminiKey, model.KeyDraft, model.GeminiBusy, model.GeminiError, model.CameraStarting, model.CameraStop, model.CameraError, model.RoomId, model.RemoteStatus);
+                let m_1;
+                if (m.Resting) {
+                    const left = m.RestMsLeft - dt;
+                    if (left <= 0) {
+                        if (m.VoiceOn) {
+                            (function(t){ try { var u = new SpeechSynthesisUtterance(t); u.rate = 1.05; window.speechSynthesis.speak(u); } catch (e) {} })("Rest over. Next set — go!");
                         }
-                        return [freshMetrics(new Model(m_3.Exercise, m_3.Engine, m_3.Source, false, m_3.SimTime, m_3.SessionMs, m_3.LastTickWallMs, m_3.CurrentAngle, m_3.CurrentSpine, m_3.CurrentHip, m_3.PrevAngle, m_3.LastMovementMs, m_3.MinAngle, m_3.MaxAngle, m_3.History, m_3.RepTimestamps, m_3.LastAttemptPartial, m_3.PatientName, m_3.SoapS, m_3.SoapOExtra, m_3.SoapA, m_3.SoapP, m_3.PainLevel, m_3.PastSessions, m_3.ShowSummary, m_3.VoiceOn, m_3.Calibrating, m_3.CalMsLeft, m_3.CalMin, target, m_3.GeminiKey, m_3.KeyDraft, m_3.GeminiBusy, m_3.GeminiError, m_3.CameraStarting, m_3.CameraStop, m_3.CameraError, m_3.RoomId, m_3.RemoteStatus)), Cmd_none()];
+                        m_1 = (new Model(m.Exercise, m.Engine, m.Source, m.Running, m.SimTime, m.SessionMs, m.LastTickWallMs, m.CurrentAngle, m.CurrentSpine, m.CurrentHip, m.PrevAngle, m.SessionMs, m.MinAngle, m.MaxAngle, m.History, m.RepTimestamps, m.LastAttemptPartial, m.CurrentSet + 1, m.DoneReps, false, 0, m.Side, m.PatientName, m.SoapS, m.SoapOExtra, m.SoapA, m.SoapP, m.PainLevel, m.PastSessions, m.ShowSummary, m.VoiceOn, m.Calibrating, m.CalMsLeft, m.CalMin, m.CustomTarget, m.GeminiKey, m.KeyDraft, m.GeminiBusy, m.GeminiError, m.CameraStarting, m.CameraStop, m.CameraError, m.RoomId, m.RemoteStatus));
                     }
                     else {
-                        return [m_3, Cmd_none()];
+                        m_1 = (new Model(m.Exercise, m.Engine, m.Source, m.Running, m.SimTime, m.SessionMs, m.LastTickWallMs, m.CurrentAngle, m.CurrentSpine, m.CurrentHip, m.PrevAngle, m.LastMovementMs, m.MinAngle, m.MaxAngle, m.History, m.RepTimestamps, m.LastAttemptPartial, m.CurrentSet, m.DoneReps, m.Resting, left, m.Side, m.PatientName, m.SoapS, m.SoapOExtra, m.SoapA, m.SoapP, m.PainLevel, m.PastSessions, m.ShowSummary, m.VoiceOn, m.Calibrating, m.CalMsLeft, m.CalMin, m.CustomTarget, m.GeminiKey, m.KeyDraft, m.GeminiBusy, m.GeminiError, m.CameraStarting, m.CameraStop, m.CameraError, m.RoomId, m.RemoteStatus));
                     }
                 }
                 else {
-                    return [m_2, Cmd_none()];
+                    m_1 = m;
+                }
+                let m_3;
+                if (m_1.Resting) {
+                    m_3 = m_1;
+                }
+                else {
+                    const matchValue = m_1.Source;
+                    switch (matchValue.tag) {
+                        case 1:
+                        case 2: {
+                            m_3 = m_1;
+                            break;
+                        }
+                        default: {
+                            const m_2 = new Model(m_1.Exercise, m_1.Engine, m_1.Source, m_1.Running, m_1.SimTime + (dt / 1000), m_1.SessionMs, m_1.LastTickWallMs, m_1.CurrentAngle, m_1.CurrentSpine, m_1.CurrentHip, m_1.PrevAngle, m_1.LastMovementMs, m_1.MinAngle, m_1.MaxAngle, m_1.History, m_1.RepTimestamps, m_1.LastAttemptPartial, m_1.CurrentSet, m_1.DoneReps, m_1.Resting, m_1.RestMsLeft, m_1.Side, m_1.PatientName, m_1.SoapS, m_1.SoapOExtra, m_1.SoapA, m_1.SoapP, m_1.PainLevel, m_1.PastSessions, m_1.ShowSummary, m_1.VoiceOn, m_1.Calibrating, m_1.CalMsLeft, m_1.CalMin, m_1.CustomTarget, m_1.GeminiKey, m_1.KeyDraft, m_1.GeminiBusy, m_1.GeminiError, m_1.CameraStarting, m_1.CameraStop, m_1.CameraError, m_1.RoomId, m_1.RemoteStatus);
+                            m_3 = applySample(sample(matchValue.fields[0], m_2.SimTime), m_2);
+                        }
+                    }
+                }
+                if (m_3.Calibrating) {
+                    const m_4 = new Model(m_3.Exercise, m_3.Engine, m_3.Source, m_3.Running, m_3.SimTime, m_3.SessionMs, m_3.LastTickWallMs, m_3.CurrentAngle, m_3.CurrentSpine, m_3.CurrentHip, m_3.PrevAngle, m_3.LastMovementMs, m_3.MinAngle, m_3.MaxAngle, m_3.History, m_3.RepTimestamps, m_3.LastAttemptPartial, m_3.CurrentSet, m_3.DoneReps, m_3.Resting, m_3.RestMsLeft, m_3.Side, m_3.PatientName, m_3.SoapS, m_3.SoapOExtra, m_3.SoapA, m_3.SoapP, m_3.PainLevel, m_3.PastSessions, m_3.ShowSummary, m_3.VoiceOn, m_3.Calibrating, m_3.CalMsLeft - dt, min(m_3.CalMin, m_3.CurrentAngle), m_3.CustomTarget, m_3.GeminiKey, m_3.KeyDraft, m_3.GeminiBusy, m_3.GeminiError, m_3.CameraStarting, m_3.CameraStop, m_3.CameraError, m_3.RoomId, m_3.RemoteStatus);
+                    if (m_4.CalMsLeft <= 0) {
+                        const target = max(60, min(140, m_4.CalMin + 8));
+                        if (m_4.VoiceOn) {
+                            (function(t){ try { var u = new SpeechSynthesisUtterance(t); u.rate = 1.05; window.speechSynthesis.speak(u); } catch (e) {} })(toText(printf("Target set to %.0f degrees."))(target));
+                        }
+                        return [freshMetrics(new Model(m_4.Exercise, m_4.Engine, m_4.Source, false, m_4.SimTime, m_4.SessionMs, m_4.LastTickWallMs, m_4.CurrentAngle, m_4.CurrentSpine, m_4.CurrentHip, m_4.PrevAngle, m_4.LastMovementMs, m_4.MinAngle, m_4.MaxAngle, m_4.History, m_4.RepTimestamps, m_4.LastAttemptPartial, m_4.CurrentSet, m_4.DoneReps, m_4.Resting, m_4.RestMsLeft, m_4.Side, m_4.PatientName, m_4.SoapS, m_4.SoapOExtra, m_4.SoapA, m_4.SoapP, m_4.PainLevel, m_4.PastSessions, m_4.ShowSummary, m_4.VoiceOn, m_4.Calibrating, m_4.CalMsLeft, m_4.CalMin, target, m_4.GeminiKey, m_4.KeyDraft, m_4.GeminiBusy, m_4.GeminiError, m_4.CameraStarting, m_4.CameraStop, m_4.CameraError, m_4.RoomId, m_4.RemoteStatus)), Cmd_none()];
+                    }
+                    else {
+                        return [m_4, Cmd_none()];
+                    }
+                }
+                else {
+                    return [m_3, Cmd_none()];
                 }
             }
     }
@@ -754,13 +864,13 @@ function setupCard(m, dispatch) {
         children: "🎯 Set target",
         disabled: m.Calibrating,
         onClick: (_arg_1) => {
-            dispatch(new Msg(24, []));
+            dispatch(new Msg(30, []));
         },
     }), createElement("button", {
         className: "btn ghost",
         children: m.VoiceOn ? "🔊 Voice on" : "🔇 Voice off",
         onClick: (_arg_2) => {
-            dispatch(new Msg(23, []));
+            dispatch(new Msg(29, []));
         },
     }), createElement("button", {
         className: "btn ghost",
@@ -800,14 +910,15 @@ function trafficLightCard(info) {
 }
 
 function repsCard(m, dispatch) {
-    let elems, elems_1, matchValue, t, elems_2, arg_4, arg_6, matchValue_1, s;
+    let elems, elems_1, arg_3, arg_4, arg_5, matchValue, t, elems_2, arg_9, arg_11, matchValue_1, s;
     const target = m.Exercise.TargetReps | 0;
     const reps = m.Engine.RepCount | 0;
     const progress = min(100, (reps / target) * 100);
     const remaining = max(0, target - reps) | 0;
     const alerts = length(m.Engine.Violations) | 0;
     return card("reps-card", "Repetitions", ofArray([createElement("div", createObj(ofArray([["className", "rep-hero"], (elems = [createElement("span", {
-        className: "hero-value",
+        key: int32ToString(reps),
+        className: "hero-value pop",
         children: int32ToString(reps),
     }), createElement("span", {
         className: "rep-target",
@@ -819,21 +930,27 @@ function repsCard(m, dispatch) {
         },
     })], ["children", reactApi.Children.toArray(Array.from(elems_1))])]))), createElement("div", {
         className: "rep-sentence",
-        children: (reps >= target) ? "Goal reached — great session! 🎉" : toText(printf("%d more to reach today\'s goal."))(remaining),
+        children: (arg_3 = (totalReps(m) | 0), (arg_4 = fmtMs(m.SessionMs), toText(printf("Set %d of %d · %d reps total · time %s"))(m.CurrentSet)(m.Exercise.Sets)(arg_3)(arg_4))),
+    }), m.Resting ? createElement("div", {
+        className: "rep-sentence good",
+        children: (arg_5 = Math.ceil(m.RestMsLeft / 1000), toText(printf("😮‍💨 Resting — next set starts in %.0f s"))(arg_5)),
+    }) : defaultOf(), createElement("div", {
+        className: "rep-sentence",
+        children: ((m.CurrentSet >= m.Exercise.Sets) && (reps >= target)) ? "All sets done — great session! 🎉" : toText(printf("%d more in this set."))(remaining),
     }), (matchValue = m.CustomTarget, (matchValue == null) ? defaultOf() : ((t = matchValue, createElement("div", createObj(ofArray([["className", "rep-sentence"], (elems_2 = [createElement("span", {
         children: toText(printf("🎯 Personal target: bend past %.0f° (calibrated) "))(t),
     }), createElement("button", {
         className: "linkish",
         children: "clear",
         onClick: (_arg) => {
-            dispatch(new Msg(25, []));
+            dispatch(new Msg(31, []));
         },
     })], ["children", reactApi.Children.toArray(Array.from(elems_2))])])))))), (m.Engine.PartialReps > 0) ? createElement("div", {
         className: "rep-sentence warn",
-        children: (arg_4 = ((m.Engine.PartialReps === 1) ? "" : "s"), toText(printf("%d movement%s didn\'t go deep enough to count."))(m.Engine.PartialReps)(arg_4)),
+        children: (arg_9 = ((m.Engine.PartialReps === 1) ? "" : "s"), toText(printf("%d movement%s didn\'t go deep enough to count."))(m.Engine.PartialReps)(arg_9)),
     }) : defaultOf(), (alerts > 0) ? createElement("div", {
         className: "rep-sentence warn",
-        children: (arg_6 = ((alerts === 1) ? "" : "s"), toText(printf("%d posture alert%s — leaning too far forward."))(alerts)(arg_6)),
+        children: (arg_11 = ((alerts === 1) ? "" : "s"), toText(printf("%d posture alert%s — leaning too far forward."))(alerts)(arg_11)),
     }) : defaultOf(), (matchValue_1 = repTempo(m), (matchValue_1 == null) ? defaultOf() : ((s = matchValue_1, createElement("div", {
         className: "rep-sentence",
         children: toText(printf("Pace: about %.0f seconds per repetition."))(s),
@@ -858,7 +975,7 @@ function remoteStatusText(_arg) {
 }
 
 function cameraCard(m, dispatch) {
-    let elems_1, elems, matchValue_1, matchValue_2, matchValue_3, elems_2, elems_3, value_47;
+    let elems_1, elems, matchValue_1, matchValue_2, matchValue_3, elems_2, elems_3, value_47, elems_5, elems_4;
     const spineOver = m.CurrentSpine > activeThresholds(m).MaxSpineDeviation;
     let showPosture;
     const matchValue = m.Source;
@@ -898,14 +1015,28 @@ function cameraCard(m, dispatch) {
     }), createElement("span", createObj(singleton((value_47 = "This copy of KineTrack is running only on this computer, so the link above works only here — a patient\'s phone cannot open it yet. Put the app online first (free — see the README: build, then drag the dist folder onto Netlify). Once online, this link automatically becomes your public web address and works on any phone.", ["children", value_47]))))], ["children", reactApi.Children.toArray(Array.from(elems_3))])]))) : defaultOf(), showPosture ? createElement("div", {
         className: spineOver ? "posture-line over" : "posture-line ok",
         children: spineOver ? "⚠ Back is leaning too far forward" : "✓ Back is upright",
-    }) : defaultOf(), createElement("div", {
+    }) : defaultOf(), createElement("div", createObj(ofArray([["className", "export-row link-row"], (elems_5 = [createElement("span", {
+        className: "mini-label",
+        children: "Tracked side (e.g. the operated leg):",
+    }), createElement("select", createObj(ofArray([["className", "select side-select"], ["value", m.Side], ["onChange", (ev) => {
+        dispatch(new Msg(23, [ev.target.value]));
+    }], (elems_4 = [createElement("option", {
+        value: "auto",
+        children: "Auto (best visible)",
+    }), createElement("option", {
+        value: "left",
+        children: "Left",
+    }), createElement("option", {
+        value: "right",
+        children: "Right",
+    })], ["children", reactApi.Children.toArray(Array.from(elems_4))])])))], ["children", reactApi.Children.toArray(Array.from(elems_5))])]))), createElement("div", {
         className: "friendly-caption",
         children: equals(m.Source, new Source(2, [])) ? "Send the link to the patient by WhatsApp, SMS or email — or let them scan the code with their phone. When they tap “Start sharing my camera”, their video appears here and everything works exactly like an in-clinic session." : "Place the patient side-on, whole body visible, 2–4 m from the camera. The skeleton shows what the computer sees — it turns red if the back leans too far.",
     })]));
 }
 
 function soapCard(m, info, dispatch) {
-    let elems_5, elems_1, elems, elems_2, elems_3, elems_4, elems_8, elems_6, elems_7, matchValue, value_114, elems_9, arg, elems_11;
+    let elems_5, elems_1, elems, elems_2, elems_3, elems_4, elems_8, elems_6, elems_7, matchValue, value_114, elems_9, value_162, arg, elems_11;
     const name = m.PatientName.trim().toLocaleLowerCase();
     const history = truncate(5, filter((s) => {
         if (name === "") {
@@ -971,27 +1102,27 @@ function soapCard(m, info, dispatch) {
         placeholder: "Paste your Google Gemini API key to enable AI drafts",
         value: m.KeyDraft,
         onChange: (ev_4) => {
-            dispatch(new Msg(26, [ev_4.target.value]));
+            dispatch(new Msg(32, [ev_4.target.value]));
         },
     }), createElement("button", {
         className: "btn ghost",
         children: "Save key",
         disabled: m.KeyDraft.trim() === "",
         onClick: (_arg_1) => {
-            dispatch(new Msg(27, []));
+            dispatch(new Msg(33, []));
         },
     })], ["children", reactApi.Children.toArray(Array.from(elems_6))])]))) : createElement("div", createObj(ofArray([["className", "gemini-setup"], (elems_7 = [createElement("button", {
         className: "btn ghost ai",
         disabled: m.GeminiBusy,
         children: m.GeminiBusy ? "✨ Drafting with Gemini…" : "✨ AI draft: assessment & plan",
         onClick: (_arg_2) => {
-            dispatch(new Msg(29, []));
+            dispatch(new Msg(35, []));
         },
     }), createElement("button", {
         className: "linkish",
         children: "change key",
         onClick: (_arg_3) => {
-            dispatch(new Msg(28, []));
+            dispatch(new Msg(34, []));
         },
     })], ["children", reactApi.Children.toArray(Array.from(elems_7))])]))), (matchValue = m.GeminiError, (matchValue == null) ? defaultOf() : createElement("div", {
         className: "cam-error",
@@ -1020,7 +1151,31 @@ function soapCard(m, info, dispatch) {
         onClick: (_arg_7) => {
             dispatch(new Msg(20, []));
         },
-    })], ["children", reactApi.Children.toArray(Array.from(elems_9))])]))), createElement("div", {
+    }), createElement("button", {
+        className: "btn ghost",
+        children: "🖨 Print report",
+        onClick: (_arg_8) => {
+            dispatch(new Msg(25, []));
+        },
+    }), createElement("button", {
+        className: "btn ghost",
+        children: "📱 Copy home-exercise link",
+        onClick: (_arg_9) => {
+            dispatch(new Msg(24, []));
+        },
+    }), createElement("button", {
+        className: "btn ghost",
+        children: "Backup records",
+        onClick: (_arg_10) => {
+            dispatch(new Msg(26, []));
+        },
+    }), createElement("button", {
+        className: "btn ghost",
+        children: "Restore records",
+        onClick: (_arg_11) => {
+            dispatch(new Msg(27, []));
+        },
+    })], ["children", reactApi.Children.toArray(Array.from(elems_9))])]))), createElement("div", createObj(ofArray([["className", "friendly-caption"], (value_162 = "The home-exercise link opens on the patient\'s phone and coaches them through this exercise by themselves — reps counted out loud, same scoring engine. It works once the app is online (see the README), just like the live phone link. Backup saves all patient records to a file; Restore loads them on another computer.", ["children", value_162])]))), createElement("div", {
         className: "soap-label",
         children: isEmpty(history) ? "Previous sessions: none saved yet on this computer." : ((arg = ((name === "") ? "" : (" for " + m.PatientName.trim())), toText(printf("Previous sessions%s:"))(arg))),
     }), isEmpty(history) ? defaultOf() : createElement("div", createObj(ofArray([["className", "sessions-list"], (elems_11 = mapIndexed((i, s_1) => {
@@ -1102,6 +1257,35 @@ function progressCard(m) {
     }
 }
 
+function demoCaption(ex) {
+    const matchValue = ex.Id;
+    switch (matchValue) {
+        case "sit-to-stand":
+            return "The figure demonstrates a perfect sit-to-stand: rise fully without using the hands, then sit back with control. The message changes exactly when a real rep would count.";
+        case "knee-extension":
+            return "The figure demonstrates a seated knee extension: straighten the knee fully, hold briefly, then lower slowly. The message changes exactly when a real rep would count.";
+        case "lunge":
+            return "The figure demonstrates a forward lunge: step forward and lower the front knee, keeping the torso tall, then push back up. The message changes exactly when a real rep would count.";
+        case "squat":
+            return "The figure demonstrates a perfect squat: bend deep with the chest up, then stand fully tall. The message changes exactly when a real rep would count.";
+        default:
+            return ("The figure demonstrates the perfect movement, drawn by the same engine that scores the patient. " + ex.Cue) + " The message changes exactly when a real rep would count.";
+    }
+}
+
+function demoCard(m) {
+    let elems;
+    return card("demo-card", toText(printf("How it should look — %s"))(m.Exercise.Name), ofArray([createElement("div", createObj(ofArray([["className", "demo-wrap"], (elems = [createElement("canvas", {
+        id: "demo-canvas",
+        width: 300,
+        height: 320,
+        className: "demo-canvas",
+    })], ["children", reactApi.Children.toArray(Array.from(elems))])]))), createElement("div", {
+        className: "friendly-caption",
+        children: demoCaption(m.Exercise),
+    })]));
+}
+
 function summaryOverlay(m, dispatch) {
     let elems_3, elems_2, elems_1, p, delta, arg_3, arg_8;
     if (!m.ShowSummary) {
@@ -1165,7 +1349,7 @@ function detailCard(m) {
     }), createElement("div", createObj(ofArray([["className", "detail-body"], (elems_5 = [createElement("p", {
         children: "Watching: " + m.Exercise.JointLabel,
     }), createElement("p", {
-        children: (arg_4 = romText(m), toText(printf("Knee angle %.0f° · Hip angle %.0f° · Trunk lean %.0f° (limit %.0f°) · Session range of motion %s"))(m.CurrentAngle)(m.CurrentHip)(m.CurrentSpine)(t.MaxSpineDeviation)(arg_4)),
+        children: (arg_4 = romText(m), toText(printf("Tracked joint %.0f° · Hip angle %.0f° · Trunk lean %.0f° (limit %.0f°) · Session range of motion %s"))(m.CurrentAngle)(m.CurrentHip)(m.CurrentSpine)(t.MaxSpineDeviation)(arg_4)),
     }), createElement("p", {
         children: toText(printf("A repetition counts when the joint bends below %.0f° and finishes above %.0f°."))(t.InflectionAngle)(t.CompleteAngle),
     }), createElement("div", {
@@ -1231,9 +1415,9 @@ function detailCard(m) {
 }
 
 export function view(model, dispatch) {
-    let elems_4, elems_2, elems_1, elems, arg, elems_3, value_34;
+    let elems_5, elems_2, elems_1, elems, arg, elems_3, elems_4, value_41;
     const info = deriveStatus(model);
-    return createElement("div", createObj(ofArray([["className", "app"], (elems_4 = [createElement("header", createObj(ofArray([["className", "topbar"], (elems_2 = [createElement("div", createObj(ofArray([["className", "brand"], (elems_1 = [createElement("span", {
+    return createElement("div", createObj(ofArray([["className", "app"], (elems_5 = [createElement("header", createObj(ofArray([["className", "topbar"], (elems_2 = [createElement("div", createObj(ofArray([["className", "brand"], (elems_1 = [createElement("span", {
         className: "brand-mark",
         children: "◉",
     }), createElement("div", createObj(singleton((elems = [createElement("div", {
@@ -1248,6 +1432,10 @@ export function view(model, dispatch) {
     })], ["children", reactApi.Children.toArray(Array.from(elems_2))])]))), model.Calibrating ? createElement("div", {
         className: "toast",
         children: (arg = Math.ceil(model.CalMsLeft / 1000), toText(printf("🎯 Calibrating — ask the patient to bend as deep as comfortable, 3 times. %.0f s left…"))(arg)),
-    }) : defaultOf(), createElement("main", createObj(ofArray([["className", "grid"], (elems_3 = [setupCard(model, dispatch), trafficLightCard(info), repsCard(model, dispatch), isCameraSource(model.Source) ? cameraCard(model, dispatch) : defaultOf(), progressCard(model), soapCard(model, info, dispatch), detailCard(model)], ["children", reactApi.Children.toArray(Array.from(elems_3))])]))), summaryOverlay(model, dispatch), createElement("footer", createObj(ofArray([["className", "foot"], (value_34 = "KineTrack assists observation only — it is not a medical device and does not replace clinical judgement. All data stays on this computer.", ["children", value_34])])))], ["children", reactApi.Children.toArray(Array.from(elems_4))])])));
+    }) : defaultOf(), createElement("main", createObj(ofArray([["className", "grid"], (elems_3 = [setupCard(model, dispatch), trafficLightCard(info), repsCard(model, dispatch), isCameraSource(model.Source) ? cameraCard(model, dispatch) : defaultOf(), demoCard(model), progressCard(model), soapCard(model, info, dispatch), detailCard(model)], ["children", reactApi.Children.toArray(Array.from(elems_3))])]))), summaryOverlay(model, dispatch), createElement("div", createObj(ofArray([["className", "print-sheet"], (elems_4 = [createElement("pre", {
+        children: soapText(model),
+    }), createElement("pre", {
+        children: "\nPrevious sessions:\n" + join("\n", map((s) => toText(printf("%s — %s — %d reps · %d alerts · pain %d/10 · %s"))(s.date)(s.exercise)(s.reps)(s.violations)(s.pain)(s.duration), truncate(8, model.PastSessions))),
+    })], ["children", reactApi.Children.toArray(Array.from(elems_4))])]))), createElement("footer", createObj(ofArray([["className", "foot"], (value_41 = "KineTrack assists observation only — it is not a medical device and does not replace clinical judgement. All data stays on this computer.", ["children", value_41])])))], ["children", reactApi.Children.toArray(Array.from(elems_5))])])));
 }
 

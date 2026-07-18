@@ -33,3 +33,23 @@ export function toSample(lms) {
     }
 }
 
+/**
+ * Force a specific body side ("left"/"right"), or "auto" to pick the
+ * side the camera sees best.
+ */
+export function toSampleSide(side, lms) {
+    if ((lms == null) ? true : (lms.length < 33)) {
+        return undefined;
+    }
+    else {
+        switch (side) {
+            case "left":
+                return new PoseSample(item(L_SHOULDER, lms), item(L_HIP, lms), item(L_KNEE, lms), item(L_ANKLE, lms));
+            case "right":
+                return new PoseSample(item(R_SHOULDER, lms), item(R_HIP, lms), item(R_KNEE, lms), item(R_ANKLE, lms));
+            default:
+                return toSample(lms);
+        }
+    }
+}
+

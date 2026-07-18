@@ -7,7 +7,8 @@ module FormEngine =
     type ExerciseThresholds =
         { InflectionAngle: float // joint must flex past this (e.g. below 90° in a squat)
           CompleteAngle: float // joint must extend back past this (e.g. above 170°) to close a rep
-          MaxSpineDeviation: float } // trunk lean beyond this registers a form violation
+          MaxSpineDeviation: float // trunk lean beyond this registers a form violation
+          HoldSeconds: float } // time the target position must be held for the rep to count (0 = no hold)
 
     /// Where the patient is inside the current repetition.
     type RepState =
@@ -42,6 +43,7 @@ module FormEngine =
     type FrameEvent =
         | RepCompleted
         | PartialRepDetected
+        | HoldTooShort // reached the position but didn't hold it long enough
         | ViolationRegistered of ViolationCode
 
     type EngineState =
@@ -50,6 +52,8 @@ module FormEngine =
           PartialReps: int
           Violations: Violation list // newest first
           DeepestAngle: float // deepest flexion reached in the current attempt
+          HeldMs: float // time spent in the target zone during the current attempt
+          LastMs: float // frame time of the previous processed frame
           SpineEpisodeActive: bool } // debounce: one violation per continuous episode
 
     let initial =
@@ -58,6 +62,8 @@ module FormEngine =
           PartialReps = 0
           Violations = []
           DeepestAngle = 180.0
+          HeldMs = 0.0
+          LastMs = 0.0
           SpineEpisodeActive = false }
 
     /// How far below CompleteAngle the joint must travel before the patient is
@@ -96,32 +102,48 @@ module FormEngine =
         let engagement = t.CompleteAngle - engagementMargin
         let angle = frame.JointAngle
 
+        // Time in the target zone (at/past the inflection angle) for hold checks.
+        let dt = min 250.0 (max 0.0 (frame.TimeMs - s.LastMs))
+
         let next =
             match s.RepState with
             | Positioned when angle < engagement ->
                 { s with
                     RepState = IncompleteMovement
-                    DeepestAngle = angle }
+                    DeepestAngle = angle
+                    HeldMs = 0.0 }
             | Positioned -> s
             | IncompleteMovement when angle >= t.CompleteAngle ->
-                if s.DeepestAngle <= t.InflectionAngle then
-                    events <- RepCompleted :: events
-                    { s with
-                        RepState = Completed
-                        RepCount = s.RepCount + 1
-                        DeepestAngle = 180.0 }
-                else
+                if s.DeepestAngle > t.InflectionAngle then
                     events <- PartialRepDetected :: events
+
                     { s with
                         RepState = Positioned
                         PartialReps = s.PartialReps + 1
                         DeepestAngle = 180.0 }
+                elif s.HeldMs < t.HoldSeconds * 1000.0 then
+                    events <- HoldTooShort :: events
+
+                    { s with
+                        RepState = Positioned
+                        PartialReps = s.PartialReps + 1
+                        DeepestAngle = 180.0 }
+                else
+                    events <- RepCompleted :: events
+
+                    { s with
+                        RepState = Completed
+                        RepCount = s.RepCount + 1
+                        DeepestAngle = 180.0 }
             | IncompleteMovement ->
-                { s with DeepestAngle = min s.DeepestAngle angle }
+                { s with
+                    DeepestAngle = min s.DeepestAngle angle
+                    HeldMs = (if angle <= t.InflectionAngle then s.HeldMs + dt else s.HeldMs) }
             | Completed when angle < engagement ->
                 { s with
                     RepState = IncompleteMovement
-                    DeepestAngle = angle }
+                    DeepestAngle = angle
+                    HeldMs = 0.0 }
             | Completed -> { s with RepState = Positioned }
 
-        next, List.rev events
+        { next with LastMs = frame.TimeMs }, List.rev events
